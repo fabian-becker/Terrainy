@@ -1,0 +1,116 @@
+extends "res://addons/terrainy_live/tests/case.gd"
+
+## The draw tools and where their nodes go. No editor needed.
+
+const DrawTool = preload("res://addons/terrainy_live/editor/draw_tool.gd")
+const Placement = preload("res://addons/terrainy_live/editor/placement.gd")
+
+func _camera() -> Camera3D:
+	var out := Camera3D.new()
+	t.root.add_child(out)
+	out.look_at_from_position(Vector3(0, 90, 90), Vector3.ZERO)
+	return out
+
+func _aim(tool: DrawTool, camera: Camera3D, at: Vector3) -> void:
+	tool.aim(camera, camera.unproject_position(at))
+
+func test_drawing_a_hill() -> void:
+	var g := terrain()
+	await settle(g)
+	var camera := _camera()
+	var tool := DrawTool.new(DrawTool.Kind.HILL, g)
+	_aim(tool, camera, Vector3(10, 0, 5))
+	tool.add_point()
+	t.check("a click alone is no hill", not tool.can_finish())
+	_aim(tool, camera, Vector3(30, 0, 5))
+	tool.refresh()
+	t.near("radius", tool.radius(), 20.0, 0.3)
+	t.check("live in the terrain", tool.node.get_parent() == g)
+	t.check("but not saved", tool.node.owner == null)
+	await settle(g)
+	t.near("on the ground already", h(g, 10, 5), tool.height(), tool.height() * 0.15)
+	var before := tool.height()
+	tool.adjust(3)
+	tool.refresh()
+	t.check("the wheel makes it higher", tool.height() > before * 1.3)
+	_aim(tool, camera, Vector3(35, 0, 5))
+	t.near("a hill under the mouse does not disturb the drag", tool.radius(), 25.0, 0.3)
+	var hill := tool.take()
+	t.check("handed over", hill is TerrainArea and hill.get_parent() == null and tool.points.is_empty())
+	t.check("with its effects", hill.get_child_count() == 2)
+	g.add_child(hill)
+	_aim(tool, camera, Vector3(-30, 0, 5))
+	tool.add_point()
+	_aim(tool, camera, Vector3(-10, 0, 5))
+	var second := tool.take()
+	t.check("the second one has a readable name", second.name == "Hill", second.name)
+	second.free()
+
+func test_drawing_a_road() -> void:
+	var g := terrain()
+	var hill := area(g, Vector3.ZERO, Vector2(60, 60), 0.0, TerrainArea.Shape.ELLIPSE)
+	effect(hill, TerrainRaise, {"height": 12.0})
+	await settle(g)
+	var camera := _camera()
+	var tool := DrawTool.new(DrawTool.Kind.ROAD, g)
+	for at in [Vector3(-50, 0, 10), Vector3(-10, 0, 20)]:
+		_aim(tool, camera, at)
+		tool.add_point()
+	t.check("the route lies on the hill", tool.points[1].y > 1.0, tool.points[1])
+	_aim(tool, camera, Vector3(45, 0, 10))
+	tool.refresh()
+	t.check("runs on to the mouse", tool.node.curve.point_count == 3)
+	await settle(g)
+	t.near("flat across", h(g, -30, 15.6), h(g, -30, 14.6), 0.15)
+	tool.drop_point()
+	tool.refresh()
+	t.check("a point can be taken back", tool.node.curve.point_count == 2)
+	tool.add_point()
+	var road := tool.take()
+	t.check("done without the mouse", road is TerrainPath and road.curve.point_count == 2)
+	t.check("a bed and a surface", road.get_child(0) is TerrainLevel and road.get_child(1) is TerrainSurface)
+	road.free()
+
+func test_cancel_leaves_nothing() -> void:
+	var g := terrain()
+	flat(g, 1.0)
+	await settle(g)
+	var camera := _camera()
+	var tool := DrawTool.new(DrawTool.Kind.HILL, g)
+	_aim(tool, camera, Vector3.ZERO)
+	tool.add_point()
+	_aim(tool, camera, Vector3(20, 0, 0))
+	tool.refresh()
+	await settle(g)
+	t.check("there is a hill", h(g, 0, 0) > 4.0)
+	tool.cancel()
+	await settle(g)
+	t.near("and now there is not", h(g, 0, 0), 1.0)
+	t.check("no node left", g.get_child_count() == 1)
+
+func test_general_before_particular() -> void:
+	var g := terrain()
+	flat(g, 1.0)
+	var a := area(g, Vector3.ZERO, Vector2(10, 10))
+	var folder := Node3D.new()
+	g.add_child(folder)
+	var road := path(folder, [Vector3.ZERO, Vector3(20, 0, 0)], 4.0)
+	t.root.add_child(g)
+	var place := func(node: Node) -> int:
+		var at := Placement.index_for(node, g)
+		node.free()
+		return at
+	t.check("a surface goes before the first area", place.call(TerrainSurface.new()) == 1)
+	t.check("a hill goes before the first road", place.call(TerrainArea.new()) == 2)
+	t.check("a smooth too", place.call(TerrainSmooth.new()) == 2)
+	t.check("a road goes last", place.call(TerrainPath.new()) == 3)
+	t.check("a node already there does not count itself", Placement.index_for(a, g) == 1)
+	road.free()
+	t.check("no road: a hill goes last", place.call(TerrainArea.new()) == 3)
+
+func test_roads_share_their_material() -> void:
+	var g := terrain()
+	t.root.add_child(g)
+	var first := Placement.road_material(g)
+	effect(path(g, [Vector3.ZERO, Vector3(20, 0, 0)], 4.0), TerrainSurface, {"material": first})
+	t.check("the second road looks like the first", Placement.road_material(g) == first)
