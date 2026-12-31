@@ -6,6 +6,7 @@ extends EditorPlugin
 
 const DrawTool = preload("res://addons/terrainy_live/editor/draw_tool.gd")
 const Placement = preload("res://addons/terrainy_live/editor/placement.gd")
+const Picking = preload("res://addons/terrainy_live/editor/picking.gd")
 const Gizmos = preload("res://addons/terrainy_live/editor/gizmos.gd")
 
 static var _effects := {
@@ -301,8 +302,7 @@ func _forward_3d_force_draw_over_viewport(overlay: Control) -> void:
 
 # --- Clicking on the ground -----------------------------------------------------------------
 
-## A click the editor finds nothing under may still be on the ground. Then the smallest area or path
-## there gets selected.
+## The editor picks first, during the event. Afterwards the ground gets its say, see picking.gd.
 func _watch_click(camera: Camera3D, event: InputEvent) -> void:
 	if not (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
 		return
@@ -312,39 +312,9 @@ func _watch_click(camera: Camera3D, event: InputEvent) -> void:
 		_click.call_deferred(camera.project_ray_origin(event.position), camera.project_ray_normal(event.position))
 
 func _click(from: Vector3, direction: Vector3) -> void:
-	if not EditorInterface.get_selection().get_selected_nodes().is_empty():
-		return
-	for terrain in _terrains():
-		var hit := terrain.raycast(from, direction) if terrain.is_visible_in_tree() else Vector3.INF
-		if hit.is_finite():
-			select(what_made(terrain, hit))
-			return
-
-## The smallest area or path of [param terrain] at a global point, or the terrain itself.
-static func what_made(terrain: Terrain, at: Vector3) -> Node:
-	var best: Node = terrain
-	var best_size := INF
-	for node in terrain.find_children("*", "Node3D", true, false):
-		if not node.is_visible_in_tree():
-			continue
-		var size := INF
-		if node is TerrainArea:
-			var p: Vector3 = node.to_local(at)
-			var q: Vector2 = Vector2(p.x, p.z).abs() / (node.size * 0.5)
-			if (maxf(q.x, q.y) if node.shape == TerrainArea.Shape.RECTANGLE else q.length()) < 1.0:
-				size = node.size.x * node.size.y * absf(node.global_basis.determinant())
-		elif node is TerrainPath and node.curve != null and node.curve.point_count > 1:
-			var p: Vector3 = node.to_local(at)
-			for i in 3:
-				# The nearest point in space, then again at its own height: the route may float.
-				p.y = node.curve.get_closest_point(p).y
-			var on: Vector3 = node.curve.get_closest_point(p)
-			if Vector2(on.x - p.x, on.z - p.z).length() < node.width * 0.5:
-				size = node.width * node.width
-		if size < best_size:
-			best = node
-			best_size = size
-	return best
+	var node := Picking.instead_of(EditorInterface.get_selection().get_selected_nodes(), _terrains(), from, direction)
+	if node != null:
+		select(node)
 
 # --- Saving ---------------------------------------------------------------------------------
 

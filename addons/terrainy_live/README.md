@@ -39,7 +39,7 @@ selected area, path or terrain.
 | **Shift+1** Hill | Drag from the middle outward. Shift+wheel changes the height. |
 | **Shift+4** Road | Click along the route. Double-click, right-click or Enter finishes, Backspace takes a point back, Shift+wheel changes the width. |
 | **Esc** | Drops the shape in progress, then leaves the tool. |
-| Click on the ground | Selects the smallest area or path there. |
+| Click on the ground | Selects the area or path that shapes it most there. |
 | Handles | Size and height of an area (Shift keeps the proportions), width of a path. |
 
 Bend a path with Godot's own path tools: a `TerrainPath` is a `Path3D`.

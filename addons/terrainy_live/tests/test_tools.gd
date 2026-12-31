@@ -4,6 +4,7 @@ extends "res://addons/terrainy_live/tests/case.gd"
 
 const DrawTool = preload("res://addons/terrainy_live/editor/draw_tool.gd")
 const Placement = preload("res://addons/terrainy_live/editor/placement.gd")
+const Picking = preload("res://addons/terrainy_live/editor/picking.gd")
 
 func _camera() -> Camera3D:
 	var out := Camera3D.new()
@@ -114,3 +115,50 @@ func test_roads_share_their_material() -> void:
 	var first := Placement.road_material(g)
 	effect(path(g, [Vector3.ZERO, Vector3(20, 0, 0)], 4.0), TerrainSurface, {"material": first})
 	t.check("the second road looks like the first", Placement.road_material(g) == first)
+
+func test_a_click_selects_what_is_in_front() -> void:
+	var g := terrain()
+	var hill := area(g, Vector3.ZERO, Vector2(60, 60), 0.0, TerrainArea.Shape.ELLIPSE)
+	effect(hill, TerrainRaise, {"height": 20.0})
+	await settle(g)
+	var lake := MeshInstance3D.new()
+	lake.mesh = PlaneMesh.new()
+	lake.mesh.size = Vector2(2000, 2000)
+	lake.position.y = 2.0
+	t.root.add_child(lake)
+	var light := OmniLight3D.new()
+	t.root.add_child(light)
+	var from := Vector3(0, 60, 90)
+	var pick := func(picked: Array, at: Vector3) -> Node:
+		return Picking.instead_of(picked, [g], from, (at - from).normalized())
+	t.check("the hill, not the lake behind it", pick.call([lake], Vector3(0, 20, 0)) == hill)
+	t.check("the hill when the editor found nothing", pick.call([], Vector3(0, 20, 0)) == hill)
+	t.check("the lake where it covers the ground", pick.call([lake], Vector3(50, 2, 0)) == null)
+	t.check("the lake beside the terrain", pick.call([lake], Vector3(200, 2, 0)) == null)
+	t.check("an icon stays picked", pick.call([light], Vector3(0, 20, 0)) == null)
+	t.check("so do several nodes", pick.call([lake, light], Vector3(0, 20, 0)) == null)
+	var house := Node3D.new()
+	var walls := MeshInstance3D.new()
+	walls.mesh = BoxMesh.new()
+	walls.mesh.size = Vector3(6, 12, 6)
+	house.add_child(walls)
+	house.position = Vector3(0, 22, 0)
+	t.root.add_child(house)
+	t.check("a house on the hill stays picked", pick.call([house], Vector3(0, 26, 0)) == null)
+	lake.visible = false
+	t.check("bare ground: the terrain", pick.call([], Vector3(50, 0, 0)) == g)
+
+func test_a_click_selects_what_shapes_the_ground_most() -> void:
+	var g := terrain(256)
+	var valley := area(g, Vector3.ZERO, Vector2(250, 250), 0.3, TerrainArea.Shape.ELLIPSE)
+	var hill := area(g, Vector3(40, 0, 0), Vector2(80, 80), 0.3, TerrainArea.Shape.ELLIPSE)
+	var knoll := area(g, Vector3(50, 0, 32), Vector2(70, 70), 0.3, TerrainArea.Shape.ELLIPSE)
+	var road := path(g, [Vector3(-100, 30, -20), Vector3(100, 30, -20)], 8.0, 0.5)
+	t.root.add_child(g)
+	t.check("the hill at its top, though a smaller area reaches it", Picking.what_made(g, Vector3(40, 0, 0)) == hill)
+	t.check("the knoll at its own top", Picking.what_made(g, Vector3(50, 0, 40)) == knoll)
+	t.check("the valley beside them", Picking.what_made(g, Vector3(-40, 0, 30)) == valley)
+	t.check("the road, although its route floats", Picking.what_made(g, Vector3(40, 0, -20)) == road)
+	t.check("nothing there: the terrain", Picking.what_made(g, Vector3(-125, 0, 125)) == g)
+	hill.visible = false
+	t.check("not what is hidden", Picking.what_made(g, Vector3(40, 0, 0)) != hill)
