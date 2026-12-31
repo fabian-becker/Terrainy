@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added: Terrainy Live, the next Terrainy (`addons/terrainy_live`)
+
+- **A new node model.** `Terrain`, `TerrainArea` and `TerrainPath` say where; `TerrainRaise`, `TerrainLevel`,
+  `TerrainRoughen`, `TerrainSmooth` and `TerrainSurface` below them say what. A node acts only inside its parent,
+  top to bottom.
+- **Everything runs on the GPU on every edit**, so shapes, relief, roads and surfaces are live while you drag.
+  Editing needs Forward+ or Mobile. Games start from the ground saved with the scene and need no GPU computing.
+- **Roads follow the ground**: move the hill under a road and the road goes with it.
+- Draw tools for Hill (Shift+1) and Road (Shift+4). Juniper Pass is rebuilt with it and is the project's main scene.
+- Not there yet: painting, holes, scatter, the other draw tools and baking. `addons/terrainy` is unchanged and still
+  has them. Its scenes do not open in Terrainy Live.
+
 ### Changed: a lighter Terrainy
 
 - **Fewer Draw tools**: *Draw…* has 11 instead of 16. **Flatten** now places the level rectangle that

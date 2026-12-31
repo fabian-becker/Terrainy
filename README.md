@@ -6,6 +6,9 @@ Keep the editable scene or bake a standalone scene with meshes and collision.
 
 ![Juniper Pass: a winding mountain trail and meltwater river above a small wooded island](docs/terrainy2/juniper_pass.png)
 
+> **Next:** [Terrainy Live](addons/terrainy_live/README.md) is being built beside it in `addons/terrainy_live`: a
+> smaller node model that runs on the GPU on every edit. **F5** opens its version of Juniper Pass.
+
 > This README describes **Terrainy 2** (`addons/terrainy`, 2.0.0-dev). Terrainy 0.x scenes do not
 > load in 2.0; see [migrating from 0.x](docs/terrainy2/coexistence.md).
 
@@ -20,7 +23,7 @@ The development project and CI use Godot 4.8; earlier versions are not covered b
 
 ## Explore Juniper Pass
 
-Open this checkout in Godot and press **F5**. Use **1 / 2 / 3** for the island overview,
+Open [demo.tscn](addons/terrainy/demo/demo.tscn) in this checkout and press **F6**. Use **1 / 2 / 3** for the island overview,
 pass road and river gorge. Drag with the left mouse button to orbit, scroll to zoom, and
 press **H** to toggle the controls hint.
 
