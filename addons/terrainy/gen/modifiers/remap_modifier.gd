@@ -40,6 +40,11 @@ const CurveLut = preload("res://addons/terrainy/gen/eval/curve_lut.gd")
 		clamp_input = value
 		_commit()
 
+func _append_warnings(out: PackedStringArray) -> void:
+	super._append_warnings(out)
+	if is_equal_approx(input_min, input_max):
+		out.append("Input Min equals Input Max: the input range is empty, so every height maps to one value.")
+
 func _fill_snapshot(snap, _context: Dictionary) -> void:
 	snap.op = ModifierSnapshot.Op.REMAP
 	snap.in_min = input_min

@@ -27,8 +27,9 @@ to restore the previous size) so strokes keep their world position.
 
 ## Brush (editor only)
 
-Toggle *Brush* in the 3D toolbar (visible when a generator or anything below it is selected)
-and pick an op in the *Terrainy Paint* dock:
+Select a generator or one of its children, open **More… → Paint and brush** in the 3D
+toolbar, and pick an operation in the *Terrainy Paint* dock. Closing the dock from **More…**
+also turns off the brush.
 
 | Op | Default target layer | Notes |
 |---|---|---|
@@ -66,5 +67,5 @@ its own `paint_section`). The `.tscn` stores only the reference.
 ## Cost notes
 
 - HEIGHT_ABSOLUTE pins replace procedural content; use sparingly.
-- Painting with `use_gpu_paint` runs the `paint_apply` / `paint_control` kernels and reads back
+- Painting with `use_gpu_paint` runs the `paint_apply` kernel and reads back
   only the stroke rect; the CPU twin produces identical results (parity-tested).

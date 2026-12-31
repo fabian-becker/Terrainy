@@ -150,13 +150,27 @@ Stage 3 blends the whole grid, so its cost is O(samples). Measured headless (CPU
 Chunk output is already incremental (stage 7 rebuilds only dirty chunks) and the compose
 signature short-circuits no-op rebuilds, so the remaining scale cost is the *replay* of cached unit
 maps over the full grid on every real edit — at 4096 cells (16.8 M samples) a slider tick costs
-~19 s even though only one field changed. The next optimization is **dirty-rect compose**: keep the
+~19 s even though only one field changed. **Dirty-rect compose** (implemented 2026-11, `gen/eval/dirty_rect.gd`;
+`use_dirty_rect_compose`, default on) addresses this: keep the
 previous composite, diff the plan unit signatures, and re-blend each cached unit map only inside
 `unit.rect ∩ dirty`, where `dirty` is the union of the changed units' influence bounds grown by
 every modifier's halo (a smoothing modifier's radius, a mask's footprint). Global-space modifiers,
 paint layers and hole masks stay full-grid. Requirements: per-unit bounds in the plan, halo-aware
 dirty growth, and a clip argument on `HMap` blend; correctness is "byte-identical to a full
 recompose", which the harness can assert by comparing both maps.
+
+As built: the halo is a property of the *operation*, not the space — remap, clamp, terrace,
+flatten-to-level and every blend are pointwise, so global-space modifiers clip to the window like
+everything else and only blurs ([method ModifierSnapshot.reads_neighbours]) and slope masks grow it.
+The diff uses each unit's own signature (`Unit.own_signature`, children excluded). The blur's
+sliding sums restart at absolute grid positions (`HMap.blur_block`), which is what makes a window
+blur bit-identical to the full one. The compose runs over `W = E + H`, keeps `E = D + H`, and the
+worker splices procedural, unit weights, the painted final map and the control planes (claims
+region + modulation rows, blitted at commit). A footprint that reaches the whole grid, a reorder, a
+paint/holes/palette/grid change, or a window over half the grid composes in full. A dirty edit
+skips the coarse preview. Equality is asserted by `tests/cases/test_dirty_rect_compose.gd` and, on
+the demo, by `benchmarks/probe_dirty_rect.gd` (11 edits × 1024/4096, byte-identical; 4096 edits
+0.6–1.1 s vs 4.1–4.4 s full).
 
 Paint adds one new invariant: **paint composition is last-in-height-order**. Procedural recomposition (e.g. moving a mountain) never destroys or displaces a paint stroke; the stroke stays anchored in world XZ and re-composes against the new surface. (Trade-off accepted and documented: painting a ledge next to a mountain *after* the mountain moved yields a relative delta against the new terrain, which is what a sculpt-style tool implies.)
 
@@ -284,7 +298,7 @@ A **paintable mask** is an unsigned 8-bit paint layer of kind `Mask`, referencea
 The scene tree **is** the composition structure — no hidden feature list:
 
 - **Siblings interfere**: children of any node (generator, field, heightmap, group) blend in tree order at that level; reordering children reorders the composition.
-- **`space` combobox** — `{Global, Local, Group}` on every composable node (`TerrainFieldNode`, `TerrainHeightmapNode`, modifiers; holes/scatter keep their own scope semantics):
+- **`space` combobox** — `{Global, Local, Group}`, meaning *what a node reads and blends into*:
 
 | space | Reads / evaluates against | Typical use |
 |---|---|---|
@@ -292,6 +306,33 @@ The scene tree **is** the composition structure — no hidden feature list:
 | `Group` | the nearest ancestor `TerrainFieldGroup`'s accumulated composite (root = the generator's running composite) | default; siblings interfere within their group level |
 | `Global` | the **whole-terrain composite** | dedicated post-compose pass in scene order (0.7's World space, generalized to fields — e.g. a `Global` lake field carving against final elevation) |
 
+- **What `space` does per node type.** It is inherited by every composable node, so a node that does
+  not take part in the composition must not offer it:
+
+| Node | `space` means | Where the value matters |
+|---|---|---|
+| `TerrainFieldNode`, `TerrainHeightmapNode` | blend scope (table above) | the composer's child order |
+| `TerrainModifier` | blend scope, `Local` = the owner unit found by `get_owner_unit()` | the composer |
+| `TerrainFieldGroup` | blend scope of the group composite | the composer |
+| `TerrainHoleNode` | nothing — punching is not a composition unit | hidden in the inspector, still stored |
+| `TerrainScatterNode` | nothing — see `placement_scope` below | hidden in the inspector, still stored |
+
+  `placement_scope` on `TerrainScatterNode` is the one spatial scope in the plugin: `Local` = the nearest
+  field/group ancestor's **domain footprint** - its region for a region field, the band around its route
+  for a corridor (`domain_width / 2` either side), the whole rect for a whole-terrain field - (`"parented
+  to the dunes → only on the dunes"`), `Group` = the enclosing group's influence rectangle, `Global` =
+  the whole terrain. Every domain kind has a footprint, because a scope that cannot be resolved used to
+  be indistinguishable from a scope that was never asked for: a corridor owner scattered props over the
+  whole map. A node whose scope cannot be honoured is told once (no owner → the terrain is the only
+  domain left; an owner with nothing to give → nothing is placed). It is a **hard edge**; density
+  falloff inside it is what mask resources do, and `TerrainMaskOwnerShape` is the explicit variant of
+  `Local` with falloff/invert/strength (it carries the corridor's own falloff curve). Scatter nodes are
+  not composition units (`PlanBuilder` drops `UnitKind.SCATTER` before reading `space`), which is why
+  they used to place over the entire terrain whatever their `space` said.
+
+- Naming: `DomainKind.GLOBAL` is `WHOLE_TERRAIN` since the vocabulary collided — `Space.GLOBAL` (blend
+  scope), `DomainKind.GLOBAL` (domain footprint) and `Scope` (group containment) all read "global" in
+  one inspector, for three different things.
 - `TerrainFieldGroup` stays a pure container: bundles sibling units into one composition unit with `Contribute`/`Independent` scope (`Independent` = excluded from the outer composite, e.g. preview/reference only) + bounds union.
 - Paint layers are exempt: paint is always the last-in-height-order stage (§4) and never re-enters the space hierarchy.
 - Caching: a node's `space` joins its composition signature; `Global`-space entries form the plan's post-compose section (stage 4) so dirty-region rebuilds stay chunk-local.
@@ -318,12 +359,14 @@ enum StrokeOp { RAISE, LOWER, FLATTEN, SMOOTH, STAMP_NOISE, SET_VALUE, TEXTURE, 
 - **HEIGHT_DELTA** (FORMAT_RF): signed per-pixel height delta added to the composed map. Composition is chunk-local (delta layers participate in dirty-region math directly).
 - **HEIGHT_ABSOLUTE** (FORMAT_RF + coverage in alpha): where coverage > 0, output height is pinned to the stored value, replacing procedural content under it. Any change to an absolute layer marks its whole region — chunks intersecting *the layer's coverage bounds* rebuild (worst-case full map). Use sparingly; documented.
 - **SMOOTH**: per-pixel strength 0..1; composites as a localized gaussian blend toward local surroundings (kernel over stroke region).
-- **TEXTURE**: **per-layer weight planes** (decided) — each texture layer owns its own R8 weight plane (0..1); strokes write into the assigned plane with the brush falloff, giving smooth N-layer blending per pixel. Stage 6 combines procedural surface contributions and TEXTURE paint layers into the same planes; paint applies in layer order and wins over contributions where painted (documented override). Contribution-owned layer entries are appended to the generator's palette automatically when first painted.
+- **TEXTURE**: **per-layer weight planes** (decided) — each texture layer owns its own R8 weight plane (0..1); strokes write into the assigned plane with the brush falloff, giving smooth N-layer blending per pixel. Stage 6 combines procedural surface contributions and TEXTURE paint layers into the same planes; paint applies in layer order and wins over contributions where painted (documented override). Contribution-owned layer entries are appended to the generator's palette automatically when first painted. A TEXTURE paint layer follows the **palette layer it was painted for** (`texture_layer`), not the slot: `texture_layer_index` is the authored/legacy fallback, a palette insert or reorder moves the indices and leaves every stroke where it was painted, and an index that no palette entry backs is refused at stroke time (one error, no pixels, no revision) instead of writing into a plane nothing allocates.
 - **MASK**: unsigned coverage image (R8), referenced as a `TerrainMaskResource` by modifiers/brushes.
 
 ### 6.2 Persistence
 
 - **Single bundle file per scene** (decided): every generator's paint layers of a scene live in one `res://<scenename>_terrainy.tpaint` — a custom `TerrainPaintBundle` resource with one section per generator listing its layers (`layer_uid`, `name`, `kind`, params, `revision`, data images). The `.tscn` stores only the bundle reference.
+- Bundle format (version 2): each layer record carries an **authoring header** — `terrain_size` and `paint_grid`, the footprint its pixels were captured at — plus the palette identity of a TEXTURE layer (`texture_layer_path`, fallback `texture_layer_name`). A load into a differently sized generator resamples the record onto the new footprint instead of restoring a `content_rect` at the wrong world scale; a version-1 record (no header) keeps the rect-verbatim behaviour and is announced once. The version is bumped rather than only extended so an old reader refuses a new file loudly instead of misplacing its paint.
+- **Save merges**: every save re-reads the file, replaces only this generator's own section and writes the rest back untouched, so two generators sharing one `.tpaint` cannot delete each other's paint on the second scene save. An unreadable or corrupt file aborts the save instead of being overwritten.
 - Atomic save/load: no orphan layer files; moving, copying or deleting a scene carries its terrain edits along. Multiple editors stay consistent through the shared file.
 - Trade-off (documented): any stroke commit rewrites the whole bundle on disk. Saves happen on **stroke commit, debounced** — never per stamp. Bundle size = Σ layer images on the paint grid; demo scenes keep few layers.
 - Layers record a `revision` counter; it joins the compose signature like feature revisions do today.

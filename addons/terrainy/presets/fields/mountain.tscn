@@ -1,0 +1,31 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://addons/terrainy/gen/field_node.gd" id="1_wac4e"]
+[ext_resource type="Script" path="res://addons/terrainy/gen/relief_source.gd" id="2_4e4ov"]
+
+[sub_resource type="Curve" id="Curve_xrkvr"]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(0.3, 1), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="Curve" id="Curve_jke2l"]
+_limits = [-1.0, 1.0, 0.0, 1.0]
+_data = [Vector2(0, 0), 0.2, 0.2, 0, 0, Vector2(0.55, 0.45), 1.6, 1.6, 0, 0, Vector2(1, 1), 0.4, 0.4, 0, 0]
+point_count = 3
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_6se0s"]
+frequency = 0.025
+fractal_type = 2
+
+[sub_resource type="Resource" id="Resource_xwbvf"]
+script = ExtResource("2_4e4ov")
+noise = SubResource("FastNoiseLite_6se0s")
+weight = 9.0
+follow_profile = true
+
+[node name="Mountain" type="Node3D" unique_id=1731354891]
+script = ExtResource("1_wac4e")
+region_size = Vector2(160, 160)
+domain_falloff = SubResource("Curve_xrkvr")
+profile = SubResource("Curve_jke2l")
+profile_height = 45.0
+relief_layers = Array[ExtResource("2_4e4ov")]([SubResource("Resource_xwbvf")])

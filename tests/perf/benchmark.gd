@@ -18,7 +18,7 @@ extends SceneTree
 ## Exit code is always 0 -- this is a measurement tool, not a gate.
 ##
 ## Headless has no RenderingDevice, so every GPU path is skipped and composition runs on the CPU.
-## The `use_gpu_*` flags are forced off here rather than left to fall back, so the numbers say
+## `use_gpu_paint` is forced off here rather than left to fall back, so the numbers say
 ## "CPU worst case" honestly: the editor's GPU paths are not measured by this script.
 
 const BrushStamp = preload("res://addons/terrainy/gen/paint/brush_stamp.gd")
@@ -173,7 +173,7 @@ func _make_terrain(cells: int, size: float) -> TerrainGenerator:
 
 	var base := TerrainFieldNode.new()
 	base.name = "RollingHills"
-	base.domain_kind = TerrainTypes.DomainKind.GLOBAL
+	base.domain_kind = TerrainTypes.DomainKind.WHOLE_TERRAIN
 	base.profile_height = 0.0
 	base.relief_layers = [_relief(5.0, 0.012, 1), _relief(1.2, 0.05, 2)] as Array[TerrainReliefSource]
 	gen.add_child(base)

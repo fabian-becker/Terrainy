@@ -55,6 +55,7 @@ uniform vec2 terrainy_terrain_size = vec2(1.0);
 
 // World space parameters for blending
 uniform float world_height_offset = 0.0;
+
 uniform float blend_noise_scale : hint_range(0.0, 100.0) = 10.0;
 uniform float blend_noise_strength : hint_range(0.0, 20.0) = 2.0;
 // Compatibility renderer workaround: disable AO if array sampling is unreliable
@@ -193,8 +194,9 @@ void vertex() {
 void fragment() {
 	// Use world position from vertex shader for proper texture mapping
 	float world_height = world_pos.y + world_height_offset;
+	vec3 frag_world_normal = world_normal;
 	// Calculate slope angle using world-space normal (view-independent)
-	float slope_angle = acos(clamp(world_normal.y, 0.0, 1.0)); // In radians
+	float slope_angle = acos(clamp(frag_world_normal.y, 0.0, 1.0)); // In radians
 	vec2 world_xz = vec2(world_pos.x, world_pos.z);
 	
 	// OPTIMIZATION: Compute noise ONCE per fragment for all layers
@@ -205,7 +207,10 @@ void fragment() {
 	
 	// Handle case when no layers exist
 	if (layer_count == 0) {
-		ALBEDO = vec3(1.0, 0.0, 1.0);  // Magenta for visibility
+		// A terrain without texture layers is clay, darker where it is steep, so landforms
+		// read while they are being sketched. (It used to be flat magenta.)
+		float clay_steep = 1.0 - clamp(normalize(frag_world_normal).y, 0.0, 1.0);
+		ALBEDO = mix(vec3(0.56, 0.58, 0.52), vec3(0.34, 0.32, 0.31), smoothstep(0.03, 0.55, clay_steep));
 		ROUGHNESS = 0.8;
 		METALLIC = 0.0;
 		AO = 1.0;
@@ -356,7 +361,7 @@ void fragment() {
 				
 				// Apply strength to normal intensity
 				float normal_strength = clamp(color_normal.w, 0.0, 2.0);
-				vec3 perturbed_world_normal = normalize(world_normal + vec3(normal_gradient.x, 0.0, normal_gradient.y) * normal_strength);
+				vec3 perturbed_world_normal = normalize(frag_world_normal + vec3(normal_gradient.x, 0.0, normal_gradient.y) * normal_strength);
 				// Godot's fragment-stage TANGENT/BINORMAL/NORMAL are view space
 				vec3 perturbed_view_normal = (VIEW_MATRIX * vec4(perturbed_world_normal, 0.0)).xyz;
 				vec3 layer_normal = vec3(

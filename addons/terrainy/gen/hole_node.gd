@@ -27,6 +27,12 @@ enum HoleShape { CYLINDER, BOX, SPHERE }
 		_commit()
 
 ## Also remove the hole's cells from the navigation mesh (default off).
+## Holes are not composition units and read nothing: the inherited blend-scope stays out of the
+## inspector (it is stored, so existing scenes keep their value).
+func _validate_property(property: Dictionary) -> void:
+	if property["name"] == "space":
+		property["usage"] = PROPERTY_USAGE_NO_EDITOR | PROPERTY_USAGE_STORAGE
+
 @export var punches_navigation: bool = false:
 	set(value):
 		punches_navigation = value

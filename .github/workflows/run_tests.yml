@@ -9,12 +9,12 @@ on:
 
 env:
   # Keep in sync with the Godot version the project is developed against (project.godot).
-  GODOT_VERSION: 4.7.2
+  GODOT_VERSION: 4.8
 
 jobs:
   headless-tests:
     # The `env` context is NOT available in `jobs.<job_id>.name`, so the version is literal here.
-    name: Headless test suite (Godot 4.7.2)
+    name: Headless test suite (Godot 4.8)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

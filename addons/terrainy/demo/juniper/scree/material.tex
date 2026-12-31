@@ -1,0 +1,11 @@
+seed = 747
+chip = fbm(54, 4)
+warp = fbm(18, 5)
+c = voronoi(22, (warp-0.5)*0.032, (chip-0.5)*0.015)
+gravel = voronoi(53, (chip-0.5)*0.005, (warp-0.5)*0.012)
+edge = smoothstep(0.018, 0.20, c)
+slab = smoothstep(0.35,0.60, c.id*0.7 + warp*0.3)*edge
+dust = mix("#5a5656","#b1a592",clamp(gravel.id*0.45+chip*0.46+0.25*gravel))
+shard = mix("#797b87","#c0b9a7",noise(16)) + (chip-0.5)*0.22
+h = 0.20*chip + 0.12*warp + 0.19*clamp(gravel) + 0.34*slab + 0.09*edge
+pbr(albedo=mix(dust,shard,slab)*(0.88+0.12*edge),height=h,roughness=0.88-0.14*slab+0.04*warp,strength=0.016)

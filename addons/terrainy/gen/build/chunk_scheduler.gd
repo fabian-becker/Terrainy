@@ -13,8 +13,8 @@ extends RefCounted
 ##      the frame (design D7.1).
 ##
 ##   2. *What is the next thing worth doing?* - a seven-class priority queue drained high to low,
-##      FIFO inside a class (design D7.2), with a starvation guard so a permanent stream of edits
-##      cannot hide collision forever.
+##      nearest-first inside a class when the caller supplied a distance (FIFO otherwise), with a
+##      starvation guard so a permanent stream of edits cannot hide collision forever.
 ##
 ## The unit of work is one chunk: a unit popped by [method take_next] is either dispatched or
 ## explicitly re-enqueued by the caller, never silently dropped.
@@ -24,8 +24,11 @@ extends RefCounted
 
 ## Work classes, drained in this order (design D7.2).
 ## [constant EDIT] is what the user is looking at right now, [constant LOD_REFINE] sharpens a
-## chunk the camera is approaching (quality the player can see), [constant LOD_COARSEN] cheapens a
-## chunk it is leaving (a win the player cannot see, hence lower priority).
+## chunk the camera is approaching (quality the player can see), [constant LOD_COARSEN] cheapens
+## a chunk it is leaving (a win the player cannot see, hence lower priority).
+##
+## [constant NEAR] is the "wanted soon, but not on screen" slot: the tail of a rebuild (see
+## [method ChunkApplier.dispatch]) and a chunk that streams back into view.
 enum Priority { EDIT, NEAR, LOD_REFINE, LOD_COARSEN, COLLISION, SCATTER, NAV }
 
 const PRIORITY_COUNT := 7
@@ -104,9 +107,15 @@ func note_overrun(overrun: bool) -> void:
 
 # --- Queue -------------------------------------------------------------------------------------
 
-## Queue [param chunk] for work at [param priority]. A chunk already queued keeps one entry: its
-## class and distance are replaced, so a chunk that changes its mind twice is built once.
-func enqueue(chunk, priority: int) -> void:
+## Queue [param chunk] for work at [param priority]. A chunk already queued keeps one entry: it is
+## re-inserted at its place in the new class, so a chunk that changes its mind twice is built once.
+##
+## [param distance_sq] is the chunk's **squared** distance to the view (metres²). Passing it makes
+## the class drain nearest-first instead of in arrival order, which is what a rebuild that queued
+## 1000 chunks corner-to-corner needed: the chunk under the camera has to be built first even though
+## the chunk grid was created from a corner (register C1). Omitting it (`< 0`) keeps plain FIFO
+## inside the class, which is what a caller that has no view to measure from gets.
+func enqueue(chunk, priority: int, distance_sq: float = -1.0) -> void:
 	if chunk == null:
 		return
 	var key: Vector2i = chunk.key
@@ -114,23 +123,28 @@ func enqueue(chunk, priority: int) -> void:
 	var entry = _entries.get(key)
 	if entry != null:
 		if int(entry["priority"]) == p:
-			# Same class: keep its queue position (FIFO fairness) and just refresh the payload.
+			# Same class: keep its queue position (FIFO fairness) *and* the frame it has been waiting
+			# since, and just refresh the payload. Refreshing `frame` here made the starvation guard
+			# unmeasurable: a chunk re-queued in its own class every frame accrued `waited == 0`
+			# forever, so `rank = priority * boost_after_frames - waited` never rose and a permanent
+			# stream of fresh EDIT units (rank 0) always beat it (register IX19).
 			entry["chunk"] = chunk
-			entry["frame"] = _frame
 			return
 		entry["priority"] = p
 		entry["chunk"] = chunk
 		entry["frame"] = _frame
 		entry["seq"] = _seq
+		entry["dist"] = distance_sq
 		_seq += 1
-		_queues[p].append(entry)
+		_insert_entry(_queues[p], entry)
 		return
 	var fresh := {
 		"key": key, "chunk": chunk, "priority": p, "frame": _frame, "seq": _seq, "cancelled": false,
+		"dist": distance_sq,
 	}
 	_seq += 1
 	_entries[key] = fresh
-	_queues[p].append(fresh)
+	_insert_entry(_queues[p], fresh)
 
 ## Queue a list of chunk keys. Needs [member chunk_lookup] to resolve them at pop time.
 func enqueue_keys(keys: Array, priority: int) -> void:
@@ -158,6 +172,10 @@ func cancel_key(key: Vector2i) -> void:
 
 ## Pop the highest non-empty class up to [param max_priority]. Returns a Chunk, or null when the
 ## queue is empty. The caller owns the unit from here: dispatch it or re-enqueue it.
+##
+## Inside the class the front is the **nearest** unit when [method enqueue] was given distances, so a
+## nearer unit that arrives while a thousand far ones are queued jumps ahead of them instead of
+## waiting behind them.
 func take_next(max_priority: int = Priority.NAV):
 	if _entries.is_empty():
 		return null
@@ -238,6 +256,28 @@ func stats() -> Dictionary:
 	}
 
 # --- Internals ---------------------------------------------------------------------------------
+
+## Insert [param entry] into class queue [param q], nearest first, FIFO among equal distances.
+##
+## Entries queued without a distance (and stale copies of re-classed ones) sort last, so a class that
+## never passes a distance keeps its exact FIFO order. The walk back is one comparison when the
+## caller enqueues a rebuild already sorted by distance - which [ChunkApplier.dispatch] does - and
+## only walks when a nearer unit arrives *later*, the case that must not queue behind a far one.
+func _insert_entry(q: Array, entry: Dictionary) -> void:
+	var dist: float = entry["dist"]
+	if dist < 0.0:
+		q.append(entry)
+		return
+	var priority: int = entry["priority"]
+	var pos: int = q.size()
+	while pos > 0:
+		var prev = q[pos - 1]
+		if not bool(prev["cancelled"]) and prev["priority"] == priority:
+			var prev_dist: float = prev["dist"]
+			if prev_dist >= 0.0 and prev_dist <= dist:
+				break
+		pos -= 1
+	q.insert(pos, entry)
 
 ## Front entry of class [param p] that is still wanted, discarding stale duplicates and cancelled
 ## entries on the way. Returns null when the class has nothing live.

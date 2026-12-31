@@ -5,6 +5,14 @@ extends TerrainComposableNode
 
 ## Mask-driven prop placement, output as one MultiMeshInstance3D per chunk.
 ##
+## [b]Where instances may go[/b] is [member placement_scope]: `LOCAL` keeps them inside the nearest
+## field/group ancestor's domain - "parented to the dunes, so only on the dunes" - `GROUP` inside the
+## enclosing group's footprint, `GLOBAL` over the whole terrain. That scope is a hard edge; density
+## falloff inside it is what mask resources are for ([TerrainMaskOwnerShape] is the explicit variant of
+## `LOCAL`, adding falloff/invert/strength). The inherited [member TerrainComposableNode.space] is a
+## blend-scope for composition units and is hidden here, because scatter nodes are not composition
+## units and it never applied to them.
+##
 ## Candidates come from a world-aligned jittered grid (one candidate per `spacing` cell, seeded
 ## per cell), so placement is deterministic, independent of the chunk layout and stable when
 ## only a part of the terrain is rebuilt. A candidate survives the hole mask, the slope and
@@ -21,7 +29,9 @@ extends TerrainComposableNode
 		material_override = value
 		_scatter_changed()
 
-## Instances per 100 m^2.
+## Instances per 100 m^2. Above `ScatterBuilder.MAX_CANDIDATES_PER_CHUNK` candidates for one chunk the
+## builder scales the spacing by an integer factor (reported once and in the diagnostics) instead of
+## leaving the chunk empty and calling it "clamped".
 @export_range(0.0, 100.0, 0.01, "or_greater") var density: float = 2.0:
 	set(value):
 		density = maxf(value, 0.0)
@@ -40,6 +50,13 @@ extends TerrainComposableNode
 		for m in masks:
 			_track_scatter_resource(null, m)
 		_scatter_changed()
+
+## Where instances may be placed. See the class description; the inherited `space` does not apply to
+## scatter nodes and is hidden from the inspector.
+@export var placement_scope: TerrainTypes.Space = TerrainTypes.Space.LOCAL:
+	set(value):
+		placement_scope = value
+		_commit()
 
 @export_group("Filters")
 @export_range(0.0, 90.0, 0.1) var slope_min: float = 0.0:
@@ -90,6 +107,12 @@ extends TerrainComposableNode
 		cast_shadows = value
 		_scatter_changed()
 
+## Scatter nodes are not composition units, so the inherited blend-scope is meaningless here: the
+## export stays for storage compatibility but leaves the inspector.
+func _validate_property(property: Dictionary) -> void:
+	if property["name"] == "space":
+		property["usage"] = PROPERTY_USAGE_NO_EDITOR | PROPERTY_USAGE_STORAGE
+
 func get_unit_kind() -> int:
 	return 4  # CompositionPlan.UnitKind.SCATTER
 
@@ -97,6 +120,20 @@ func get_unit_kind() -> int:
 func _commit() -> void:
 	revision += 1
 	_scatter_changed()
+	if Engine.is_editor_hint() and is_inside_tree():
+		update_configuration_warnings()
+
+func _append_warnings(out: PackedStringArray) -> void:
+	if mesh == null:
+		out.append("No Mesh, so nothing is placed.")
+	if density <= 0.0:
+		out.append("Density is 0, so nothing is placed.")
+	if slope_min > slope_max:
+		out.append("Slope Min is above Slope Max, so no position passes the slope filter.")
+	if elevation_min > elevation_max:
+		out.append("Elevation Min is above Elevation Max, so no position passes the elevation filter.")
+	for i in masks.size():
+		out.append_array(mask_warnings(masks[i], self, "Masks[%d]" % i))
 
 func _on_transform_changed() -> void:
 	_scatter_changed()

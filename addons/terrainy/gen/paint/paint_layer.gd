@@ -30,21 +30,19 @@ signal layer_changed(layer: TerrainPaintLayer)
 		if kind == value:
 			return
 		kind = value
-		if _data != null:
-			_data = null
-			_ensure_data()
-		_changed(true)
+		clear()
+		_refresh_warnings()
 
 @export var enabled: bool = true:
 	set(value):
 		enabled = value
-		_changed(true)
+		commit_data()
 
 ## Layer blend strength.
 @export_range(0.0, 1.0, 0.001) var opacity: float = 1.0:
 	set(value):
 		opacity = clampf(value, 0.0, 1.0)
-		_changed(true)
+		commit_data()
 
 @export var mask: TerrainMaskResource:
 	set(value):
@@ -53,30 +51,60 @@ signal layer_changed(layer: TerrainPaintLayer)
 		mask = value
 		if mask:
 			mask.changed.connect(_on_mask_changed)
-		_changed(true)
+		commit_data()
+		_refresh_warnings()
 
 @export var invert_mask: bool = false:
 	set(value):
 		invert_mask = value
-		_changed(true)
+		commit_data()
 
 ## TEXTURE kind: palette index (TerrainGenerator.texture_layers + contribution-owned layers).
+## Legacy/authored addressing: it is what a `.tscn`/`.tres` or an old bundle carries, and it is the
+## fallback whenever [member texture_layer] cannot be resolved. A palette edit that shifts slots
+## does NOT re-target a bound stroke - see [method resolved_texture_index].
 @export var texture_layer_index: int = 0:
 	set(value):
-		texture_layer_index = maxi(value, 0)
-		_changed(true)
+		value = maxi(value, 0)
+		if value == texture_layer_index:
+			return
+		var bound := resolved_texture_index()
+		texture_layer_index = value
+		# A different index is an explicit re-address: drop a binding that names another layer.
+		if not _binding_quiet and texture_layer != null and bound >= 0 and value != bound:
+			_binding_quiet = true
+			texture_layer = null
+			_binding_quiet = false
+		commit_data()
+		_refresh_warnings()
+
+## TEXTURE kind: the palette layer this paint belongs to. This is the binding the stroke follows,
+## so inserting/reordering the palette keeps every existing stroke on its own layer (IX07). Declared
+## after [member texture_layer_index] so a scene load assigns the index fallback first.
+@export var texture_layer: TerrainyTextureLayer = null:
+	set(value):
+		if texture_layer == value:
+			return
+		texture_layer = value
+		if not _binding_quiet:
+			commit_data()
+		_refresh_warnings()
 
 ## SMOOTH kind: blur radius in meters.
 @export_range(0.5, 32.0, 0.1) var smooth_radius: float = 3.0:
 	set(value):
 		smooth_radius = value
-		_changed(true)
+		commit_data()
 
 ## Stable identity inside the paint bundle.
 @export var layer_uid: String = ""
 
 ## Bumped on every data/parameter commit; joins the compose signature.
 @export_storage var revision: int = 0
+
+## Set while a binding is adopted/restored: it is bookkeeping, not an edit, so it must not bump
+## [member revision] (a scene load or a palette edit would otherwise look like painted data).
+var _binding_quiet: bool = false
 
 var _data: Image = null
 var _float_cache: Array = []
@@ -94,7 +122,7 @@ static func _new_uid() -> String:
 
 func _validate_property(property: Dictionary) -> void:
 	match property["name"]:
-		"texture_layer_index":
+		"texture_layer_index", "texture_layer":
 			if kind != PaintKind.TEXTURE:
 				property["usage"] = PROPERTY_USAGE_NO_EDITOR | PROPERTY_USAGE_STORAGE
 		"smooth_radius":
@@ -105,6 +133,7 @@ func _validate_property(property: Dictionary) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_ENTER_TREE:
+		_refresh_warnings()
 		var generator := get_generator()
 		if generator:
 			generator.notify_paint_structure_changed()
@@ -116,8 +145,66 @@ func _notification(what: int) -> void:
 func get_generator() -> TerrainGenerator:
 	return get_parent() as TerrainGenerator
 
+func _refresh_warnings() -> void:
+	if Engine.is_editor_hint() and is_inside_tree():
+		update_configuration_warnings()
+
+func _get_configuration_warnings() -> PackedStringArray:
+	var out := PackedStringArray()
+	if not is_inside_tree():
+		return out
+	var generator := get_generator()
+	if generator == null:
+		out.append("A paint layer must be a direct child of a TerrainGenerator; here it has no effect.")
+		return out
+	if kind == PaintKind.TEXTURE:
+		var index := resolved_texture_index()
+		if index < 0:
+			out.append("Its Texture Layer is no longer in the generator's palette, so strokes are refused.")
+		elif index >= generator.palette_size():
+			out.append("Texture Layer Index %d is outside the generator's palette (%d layers). Add texture layers to the generator first." % [
+				index, generator.palette_size()])
+	out.append_array(TerrainComposableNode.mask_warnings(mask, generator))
+	return out
+
 func is_weight_kind() -> bool:
 	return kind == PaintKind.SMOOTH or kind == PaintKind.TEXTURE or kind == PaintKind.MASK
+
+## The palette index this TEXTURE layer paints into. A bound [member texture_layer] wins over
+## [member texture_layer_index], so a palette insert moves the slots and leaves every stroke on its
+## own layer. Returns -1 when the bound resource is no longer part of the palette: the stroke is
+## refused rather than redirected onto whatever now sits at that index.
+func resolved_texture_index() -> int:
+	if kind != PaintKind.TEXTURE:
+		return -1
+	if texture_layer != null:
+		var generator := get_generator()
+		return generator.palette_index_of(texture_layer) if generator != null else -1
+	return texture_layer_index
+
+## Record [param target] as this layer's palette layer without looking like an edit (no revision
+## bump, no `layer_changed`). Used when the generator knows its palette, so an authored or legacy
+## index becomes an identity before the palette can shift under it. Optionally stores
+## [param index] as the readable fallback. Returns true when the layer holds the binding.
+func pin_texture_layer(target: TerrainyTextureLayer, index: int = -1) -> bool:
+	if kind != PaintKind.TEXTURE or target == null:
+		return false
+	_binding_quiet = true
+	texture_layer = target
+	if index >= 0:
+		texture_layer_index = index
+	_binding_quiet = false
+	return texture_layer == target
+
+## Bind this layer to [param target] and record the palette index it currently sits at (the brush
+## creating a TEXTURE layer for the palette entry it paints). Bumps the revision: it is an edit.
+func bind_texture_layer(target: TerrainyTextureLayer, index: int = -1) -> void:
+	_binding_quiet = true
+	texture_layer = target
+	if index >= 0:
+		texture_layer_index = index
+	_binding_quiet = false
+	commit_data()
 
 static func format_for(p_kind: int) -> int:
 	match p_kind:
@@ -168,11 +255,9 @@ func set_data(image: Image, p_content_rect: Rect2i = Rect2i(-1, -1, 0, 0), bump:
 
 ## Clear all painted data.
 func clear() -> void:
-	_data = null
-	_ensure_data()
-	commit_data()
+	set_data(null)
 
-## Record a data change (stroke commit, undo). Invalidates caches and signatures.
+## Record a change to the layer or its pixels. Invalidates caches and signatures.
 func commit_data() -> void:
 	revision += 1
 	_float_cache_revision = -1
@@ -184,26 +269,37 @@ func get_float_channels() -> Array:
 	_ensure_data()
 	if _float_cache_revision == revision and not _float_cache.is_empty():
 		return _float_cache
-	var channels: Array = []
-	if kind == PaintKind.HEIGHT_ABSOLUTE:
-		var rg := _data.get_data().to_float32_array()
-		var v := PackedFloat32Array()
-		var c := PackedFloat32Array()
-		v.resize(rg.size() / 2)
-		c.resize(rg.size() / 2)
-		for i in v.size():
-			v[i] = rg[i * 2]
-			c[i] = rg[i * 2 + 1]
-		channels = [v, c]
-	elif kind == PaintKind.HEIGHT_DELTA:
-		channels = [_data.get_data().to_float32_array()]
-	else:
-		var copy := _data.duplicate() as Image
-		copy.convert(Image.FORMAT_RF)
-		channels = [copy.get_data().to_float32_array()]
-	_float_cache = channels
+	_float_cache = channels_of(_data, kind)
 	_float_cache_revision = revision
-	return channels
+	return _float_cache
+
+## Decode a full image (empty rect) or a patch, without converting the layer image in place.
+static func channels_of(image: Image, p_kind: int, rect: Rect2i = Rect2i()) -> Array:
+	if rect.has_area():
+		image = image.get_region(rect)
+	if p_kind == PaintKind.HEIGHT_ABSOLUTE:
+		var rg := image.get_data().to_float32_array()
+		var values := PackedFloat32Array()
+		var coverage := PackedFloat32Array()
+		values.resize(rg.size() / 2)
+		coverage.resize(values.size())
+		for i in values.size():
+			values[i] = rg[i * 2]
+			coverage[i] = rg[i * 2 + 1]
+		return [values, coverage]
+	if p_kind != PaintKind.HEIGHT_DELTA:
+		if not rect.has_area():
+			image = image.duplicate()
+		image.convert(Image.FORMAT_RF)
+	return [image.get_data().to_float32_array()]
+
+static func absolute_image(size: Vector2i, values: PackedFloat32Array, coverage: PackedFloat32Array) -> Image:
+	var rg := PackedFloat32Array()
+	rg.resize(values.size() * 2)
+	for i in values.size():
+		rg[i * 2] = values[i]
+		rg[i * 2 + 1] = coverage[i]
+	return Image.create_from_data(size.x, size.y, false, Image.FORMAT_RGF, rg.to_byte_array())
 
 ## Refresh the float cache inside a paint px rect after the image was edited there (strokes),
 ## instead of reconverting the whole layer.
@@ -215,25 +311,8 @@ func patch_float_cache(rect: Rect2i) -> void:
 	if clipped.size.x <= 0 or clipped.size.y <= 0:
 		_float_cache_revision = revision
 		return
-	var region := _data.get_region(clipped)
 	var g := _data.get_width()
-	var channels: Array
-	match kind:
-		PaintKind.HEIGHT_ABSOLUTE:
-			var rg := region.get_data().to_float32_array()
-			var v := PackedFloat32Array()
-			var c := PackedFloat32Array()
-			v.resize(rg.size() / 2)
-			c.resize(rg.size() / 2)
-			for i in v.size():
-				v[i] = rg[i * 2]
-				c[i] = rg[i * 2 + 1]
-			channels = [v, c]
-		PaintKind.HEIGHT_DELTA:
-			channels = [region.get_data().to_float32_array()]
-		_:
-			region.convert(Image.FORMAT_RF)
-			channels = [region.get_data().to_float32_array()]
+	var channels := channels_of(_data, kind, clipped)
 	for ci in channels.size():
 		var dst: PackedFloat32Array = _float_cache[ci]
 		var src: PackedFloat32Array = channels[ci]
@@ -278,10 +357,10 @@ static func content_rect_of(data: PackedFloat32Array, w: int, h: int, stride: in
 		var row := data.slice(y * row_len, (y + 1) * row_len)
 		if row.count(0.0) == row_len:
 			continue
-		y0 = mini(y0, y)
-		y1 = y
 		for x in w:
 			if row[x * stride + channel] != 0.0:
+				y0 = mini(y0, y)
+				y1 = y
 				x0 = mini(x0, x)
 				break
 		for x in range(w - 1, -1, -1):
@@ -326,30 +405,28 @@ func make_snapshot(context: Dictionary, copy: bool = true) -> Dictionary:
 		if invert_mask:
 			mask_snap.invert = not mask_snap.invert
 	var channels := get_float_channels()
+	var texture_target := resolved_texture_index()
 	return {
 		"uid": layer_uid,
 		"name": String(name),
 		"kind": int(kind),
 		"opacity": opacity,
 		"mask": mask_snap,
-		"texture_layer": texture_layer_index,
+		"texture_layer": texture_target,
 		"smooth_radius": smooth_radius,
 		"grid": grid_size(),
 		"value": channels[0].duplicate() if copy else channels[0],
 		"coverage": (channels[1].duplicate() if copy else channels[1]) if channels.size() > 1 else PackedFloat32Array(),
 		"content_rect": content_rect,
 		"revision": revision,
+		# The resolved index is in the signature: a palette edit that moves the bound layer changes
+		# it, which is how the compose knows to re-plan the planes (IX07).
 		"signature": "%s:%d:%d:%s:%s:%d:%s:%d" % [layer_uid, int(kind), revision, var_to_str(opacity),
-			var_to_str(smooth_radius), texture_layer_index, var_to_str(mask_snap.signature) if mask_snap else "-", int(invert_mask)],
+			var_to_str(smooth_radius), texture_target, var_to_str(mask_snap.signature) if mask_snap else "-", int(invert_mask)],
 	}
 
 func _on_mask_changed() -> void:
-	_changed(true)
-
-func _changed(bump: bool) -> void:
-	if bump:
-		revision += 1
-	layer_changed.emit(self)
+	commit_data()
 
 ## Pixel rect (absolute paint px) read back from the data, for undo.
 func copy_rect(rect: Rect2i) -> Image:

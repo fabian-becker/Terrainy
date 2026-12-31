@@ -3,6 +3,7 @@
 /android/
 .vscode/settings.json
 .terrainy_bakes/
+/dist/terrainy.zip
 graphify-out/
 # Measurement corpus lives outside the repo (junctioned in, see D:/Repos/Terrainy-benchmarks)
 benchmarks/

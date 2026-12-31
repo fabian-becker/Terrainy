@@ -4,6 +4,10 @@ class_name TerrainClampModifier
 extends TerrainModifier
 
 ## Clamps heights (generator-local meters) into [min_height, max_height].
+##
+## A swapped pair (`min_height > max_height`) is read as the interval the author meant — the larger
+## number is the ceiling — by the same helper the generator's own clamp uses (see `HeightRange`), and
+## the typo is named once in the Output panel. `use_max` / `use_min` follow the normalised pair.
 
 @export var use_min: bool = true:
 	set(value):
@@ -24,6 +28,11 @@ extends TerrainModifier
 	set(value):
 		max_height = value
 		_commit()
+
+func _append_warnings(out: PackedStringArray) -> void:
+	super._append_warnings(out)
+	if not use_min and not use_max:
+		out.append("Use Min and Use Max are both off, so this clamp has no effect.")
 
 func _fill_snapshot(snap, _context: Dictionary) -> void:
 	snap.op = ModifierSnapshot.Op.CLAMP

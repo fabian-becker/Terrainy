@@ -25,6 +25,10 @@ class Chunk:
 	## scatter node id -> Array[Transform3D] (chunk-local). Kept CPU side: MultiMesh buffers
 	## live in the RenderingServer (and are not stored at all by the headless dummy renderer).
 	var scatter_transforms: Dictionary = {}
+	## Inputs the current scatter instances were built from (image/holes hash + scatter epoch). The
+	## refresh pass skips a chunk whose inputs are unchanged: a rebuild refreshed 1024 chunks twice,
+	## and the placement pass is the expensive part of the whole scatter stage.
+	var scatter_hash: int = 0
 	var lod_level: int = 0
 	var is_dirty: bool = true
 	## Hashes of the composed height / hole region this chunk was last built from. Used to find
@@ -62,6 +66,20 @@ class Chunk:
 	## controller can tell when a neighbour's level change made this chunk's mesh stale even though
 	## its own level did not move.
 	var skirt_edges: int = 0
+	## Frame clock (ms) of the last LOD level change. The controller refuses another change until
+	## `lod_cooldown_ms` has passed, which is what keeps a moving camera from rebuilding the same
+	## chunk over and over. The initial value means "never changed".
+	var lod_changed_msec: int = -1000000
+	## Region hashes ([member image_hash] / [member holes_hash]) the current collision shape and
+	## navigation mesh were built from. Both products are built from the full-resolution composed
+	## map, so a LOD switch - which only re-meshes the render geometry - must not touch them.
+	## [member collider_source_valid] / [member nav_source_valid] are false until the first build.
+	var collider_source_hash: int = 0
+	var collider_source_holes: int = 0
+	var collider_source_valid: bool = false
+	var nav_source_hash: int = 0
+	var nav_source_holes: int = 0
+	var nav_source_valid: bool = false
 
 var chunks: Dictionary = {}  # Vector2i -> Chunk
 var grid_count: int = 0
@@ -79,14 +97,99 @@ func _init(parent: Node3D) -> void:
 	_root.name = "TerrainChunks"
 	parent.add_child(_root, false, Node.INTERNAL_MODE_BACK)
 
+## One navigation region over a square group of chunks.
+##
+## A per-chunk `NavigationRegion3D` costs far more than its bake: assigning a mesh to a region makes
+## the navigation map re-sync, which measured ~0.7 s per chunk even when the bake itself took 8 ms
+## (22 chunks in range: 186 ms of baking, 31 s to settle). The region count is also what floods the
+## editor with nav gizmos. A tile carries the union of its chunks' samples, so 4x4 chunks become one
+## region and one bake with one seam instead of sixteen.
+class NavTile:
+	extends RefCounted
+	var key: Vector2i = Vector2i.ZERO
+	var sample_rect: Rect2i = Rect2i()
+	var world_bounds: Rect2 = Rect2()
+	var region: NavigationRegion3D = null
+	var revision: int = 0
+	var baking: bool = false
+	var dirty: bool = true
+
+	func center_local(grid) -> Vector3:
+		var c: Vector2 = world_bounds.get_center() - (grid.origin + Vector2(grid.size, grid.size) * 0.5)
+		return Vector3(c.x, 0.0, c.y)
+
+## Chunks per side of one navigation tile (`1` = one region per chunk).
+var nav_tile_chunks: int = 1
+## Tile registry, keyed by the tile's chunk coordinates.
+var nav_tiles: Dictionary = {}
+
+## The tile a chunk belongs to, created on first use. The rect is computed from the chunk grid
+## arithmetic, not from whichever chunks happen to exist, so a tile does not change size when a
+## member streams out.
+func nav_tile_for(chunk, grid) -> NavTile:
+	var n := maxi(nav_tile_chunks, 1)
+	var key: Vector2i = chunk.key
+	if n > 1:
+		key = Vector2i(floori(float(chunk.key.x) / float(n)), floori(float(chunk.key.y) / float(n)))
+	var tile: NavTile = nav_tiles.get(key)
+	if tile != null:
+		return tile
+	tile = NavTile.new()
+	tile.key = key
+	if n <= 1:
+		tile.sample_rect = chunk.sample_rect
+	else:
+		var cells := maxi(chunk_cells, 1)
+		var x0: int = key.x * n * cells
+		var y0: int = key.y * n * cells
+		var x1: int = mini(x0 + n * cells, grid.resolution)
+		var y1: int = mini(y0 + n * cells, grid.resolution)
+		tile.sample_rect = Rect2i(x0, y0, x1 - x0 + 1, y1 - y0 + 1)
+	tile.world_bounds = grid.world_of_rect(tile.sample_rect)
+	nav_tiles[key] = tile
+	return tile
+
+## Drop every tile and its region (grid change, renderer change, teardown).
+func clear_nav_tiles() -> void:
+	for tile in nav_tiles.values():
+		if tile.region != null and is_instance_valid(tile.region):
+			tile.region.queue_free()
+	nav_tiles.clear()
+
 func get_root() -> Node3D:
 	return _root
 
 ## Rebuild the chunk layout for [param grid]. Returns true when the layout changed.
+## The `{key: sample_rect}` layout this grid *would* have, without creating or touching any chunk.
+##
+## The compose worker hashes exactly these rects so the commit can compare them instead of copying
+## two image regions per chunk on the main thread. Deriving them from the grid (instead of walking the
+## live chunks) means the very first rebuild gets worker hashes too - before it, there are no chunks
+## to ask, and every chunk fell back to a main-thread `extract().data` + `hash()`: 470 ms of a 528 ms
+## commit frame at 1024 chunks.
+static func predicted_rects(grid, p_chunk_cells: int) -> Dictionary:
+	var cells := maxi(p_chunk_cells, 1)
+	var count := int(ceil(float(grid.resolution) / float(cells)))
+	var rects := {}
+	for y in count:
+		for x in count:
+			var x0: int = x * cells
+			var y0: int = y * cells
+			var x1: int = mini(x0 + cells, grid.resolution)
+			var y1: int = mini(y0 + cells, grid.resolution)
+			rects[Vector2i(x, y)] = Rect2i(x0, y0, x1 - x0 + 1, y1 - y0 + 1)
+	return rects
+
 func update_grid(grid, p_chunk_cells: int) -> bool:
 	var cells := maxi(p_chunk_cells, 1)
 	var count := int(ceil(float(grid.resolution) / float(cells)))
 	var changed: bool = count != grid_count or cells != chunk_cells or _grid == null or not _grid.equals(grid)
+	if not changed and chunks.size() == count * count:
+		# Same grid, same chunk size, every chunk present: the layout below would write the same
+		# rects and positions again, and re-setting 1024 chunk roots' positions (transform
+		# notifications down every chunk's nodes and bodies) was ~5 ms of every commit frame.
+		_grid = grid
+		return false
 	grid_count = count
 	chunk_cells = cells
 	_grid = grid

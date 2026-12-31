@@ -14,6 +14,8 @@ extends RefCounted
 ##     vec2 terrainy_terrain_origin, vec2 terrainy_terrain_size   (world XZ of the planes)
 
 const MAX_LAYERS: int = 32
+## Texel count of an array no layer provides a texture for: the shader reads a constant fallback.
+const FLAT_ARRAY_SIZE := 4
 const MIN_ARRAY_SIZE: int = 16
 const PROCEDURAL_ONLY_ARRAY_SIZE: int = 256
 const SHADER_PATH := "res://addons/terrainy/shaders/terrain2_material.gdshader"
@@ -141,7 +143,10 @@ func _bind_planes(material: ShaderMaterial, count: int, planes: Dictionary, worl
 	material.set_shader_parameter("terrainy_terrain_origin", world.position)
 	material.set_shader_parameter("terrainy_terrain_size", world.size)
 	var revision: int = planes.get("revision", -1)
-	if revision != _planes_revision or material != _material:
+	# `_weight_array == null` is the first bind. Without it a planes dictionary that carries no
+	# revision looked "already bound" because -1
+	# equals the initial `_planes_revision`, and the surface stayed untextured until the next commit.
+	if revision != _planes_revision or material != _material or _weight_array == null:
 		_planes_revision = revision
 		var claims: Array = planes.get("claims", [])
 		var mods: Array = planes.get("modulation", [])
@@ -213,7 +218,27 @@ func _build_arrays(layers: Array, owned: Array) -> void:
 	var rough: Array[Image] = []
 	var metal: Array[Image] = []
 	var ao: Array[Image] = []
+	# One array size per map, not one for all five: a terrain whose layers carry albedo and normal
+	# textures but no roughness/metallic/AO still uploaded three 2048^2 RGBA8 arrays of a solid fill
+	# (16 MB each at that size, per map, no matter how many layers). A map no layer provides is a
+	# constant, so it only needs a texel.
 	var size := _resolve_array_size(layers, count)
+	var size_flat := Vector2i(FLAT_ARRAY_SIZE, FLAT_ARRAY_SIZE)
+	# Which maps this stack actually uses (see the size comment above).
+	var has_albedo := false
+	var has_normal := false
+	var has_rough := false
+	var has_metal := false
+	var has_ao := false
+	for i in count:
+		var l = layers[i]
+		if l == null:
+			continue
+		has_albedo = has_albedo or l.albedo_texture != null
+		has_normal = has_normal or l.normal_texture != null
+		has_rough = has_rough or l.roughness_texture != null
+		has_metal = has_metal or l.metallic_texture != null
+		has_ao = has_ao or l.ao_texture != null
 	for i in count:
 		var layer = layers[i]
 		if layer == null:
@@ -231,11 +256,13 @@ func _build_arrays(layers: Array, owned: Array) -> void:
 		tf.append(Vector4(1.0 if layer.albedo_texture else 0.0, 1.0 if layer.normal_texture else 0.0,
 			1.0 if layer.roughness_texture else 0.0, 1.0 if layer.metallic_texture else 0.0))
 		ef.append(Vector4(1.0 if layer.ao_texture else 0.0, 0.0, 0.0, 1.0 if owned.has(i) else 0.0))
-		albedo.append(_image_for(layer.albedo_texture, size, albedo_linear, true))
-		normal.append(_image_for(layer.normal_texture, size, Color(0.5, 0.5, 1.0)))
-		rough.append(_image_for(layer.roughness_texture, size, Color(layer.roughness, layer.roughness, layer.roughness)))
-		metal.append(_image_for(layer.metallic_texture, size, Color(layer.metallic, layer.metallic, layer.metallic)))
-		ao.append(_image_for(layer.ao_texture, size, Color(1, 1, 1)))
+		albedo.append(_image_for(layer.albedo_texture, size if has_albedo else size_flat, albedo_linear, true))
+		normal.append(_image_for(layer.normal_texture, size if has_normal else size_flat, Color(0.5, 0.5, 1.0)))
+		rough.append(_image_for(layer.roughness_texture, size if has_rough else size_flat,
+			Color(layer.roughness, layer.roughness, layer.roughness)))
+		metal.append(_image_for(layer.metallic_texture, size if has_metal else size_flat,
+			Color(layer.metallic, layer.metallic, layer.metallic)))
+		ao.append(_image_for(layer.ao_texture, size if has_ao else size_flat, Color(1, 1, 1)))
 	_material.set_shader_parameter("layer_height_slope_params", hs)
 	_material.set_shader_parameter("layer_blend_params", bp)
 	_material.set_shader_parameter("layer_uv_params", uv)
@@ -243,6 +270,15 @@ func _build_arrays(layers: Array, owned: Array) -> void:
 	_material.set_shader_parameter("layer_pbr_params", pbr)
 	_material.set_shader_parameter("layer_texture_flags", tf)
 	_material.set_shader_parameter("layer_extra_flags", ef)
+	# The arrays carry exactly one slice per layer, so the index is the layer index - but it has to be
+	# uploaded. The uniform's default is zero, which made every layer sample slice 0: harmless while no
+	# layer had a texture (the shader used the tint) or while layer 0 happened to be the intended one,
+	# and a solid white terrain as soon as the first layer was one without a texture.
+	var index := PackedInt32Array()
+	index.resize(MAX_LAYERS)
+	for i in count:
+		index[i] = i
+	_material.set_shader_parameter("layer_texture_index", index)
 	_material.set_shader_parameter("albedo_textures", _texture_array(albedo))
 	_material.set_shader_parameter("normal_textures", _texture_array(normal))
 	_material.set_shader_parameter("roughness_textures", _texture_array(rough))

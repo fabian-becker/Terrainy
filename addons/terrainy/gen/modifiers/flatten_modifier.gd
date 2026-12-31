@@ -98,5 +98,8 @@ func _params_signature() -> String:
 		var_to_str((owner_unit as Node3D).global_position.y) if owner_unit is Node3D else "-",
 		Signature.of_object(falloff) if falloff else "-"]
 
+func _is_bounded() -> bool:
+	return true
+
 func get_influence_bounds() -> Rect2:
 	return Raster.shape_bounds(global_transform, Raster.shape_half_extents(footprint_shape, footprint_size))

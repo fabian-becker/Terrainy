@@ -141,9 +141,9 @@ func _root_camera(viewport_size: Vector2i = Vector2i(1920, 1080)) -> Camera3D:
 func test_lod_distances_follow_the_cell_size() -> void:
 	var gen := TerrainGenerator.new()
 	var camera := _root_camera()
-	var fine: PackedFloat32Array = gen._applier.lod_distances_for(camera)
+	var fine: PackedFloat32Array = applier_of(gen).lod_distances_for(camera)
 	gen.cell_size = 4.0
-	var coarse: PackedFloat32Array = gen._applier.lod_distances_for(camera)
+	var coarse: PackedFloat32Array = applier_of(gen).lod_distances_for(camera)
 	t.check_eq(fine.size(), 3, "one distance per derived level")
 	t.check_almost_eq(coarse[0] / fine[0], 4.0, "distances scale with the cell size", 0.01)
 	t.check_almost_eq(coarse[1] / coarse[0], 2.0, "each level doubles the distance", 0.01)
@@ -156,14 +156,14 @@ func test_lod_auto_overrides_the_fixed_distances() -> void:
 	camera.global_position = Vector3(0, 200, 200)
 	gen.lod_distances = PackedFloat32Array([100.0, 200.0, 300.0])
 	gen.lod_auto = false
-	gen._applier.update_lod()
+	applier_of(gen).update_lod()
 	var fixed_lod: int = gen.get_chunk_manager().chunks.values()[0].lod_level
 	gen.lod_auto = true
-	gen._applier._lod_camera = Vector3.INF
-	var auto_distances: PackedFloat32Array = gen._applier.lod_distances_for(camera)
+	applier_of(gen)._lod_camera = Vector3.INF
+	var auto_distances: PackedFloat32Array = applier_of(gen).lod_distances_for(camera)
 	t.check(auto_distances[0] > 200.0,
 		"1 m cells stay LOD0 well past the old fixed threshold (%.0f m)" % auto_distances[0])
-	gen._applier.update_lod()
+	applier_of(gen).update_lod()
 	var auto_lod: int = gen.get_chunk_manager().chunks.values()[0].lod_level
 	t.check(auto_lod < fixed_lod, "auto keeps detail where the fixed distances already coarsened (%d < %d)" % [
 		auto_lod, fixed_lod])

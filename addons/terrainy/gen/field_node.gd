@@ -20,7 +20,15 @@ const Signature = preload("res://addons/terrainy/gen/eval/signature.gd")
 ## Global: the whole terrain.
 @export var domain_kind: TerrainTypes.DomainKind = TerrainTypes.DomainKind.REGION:
 	set(value):
-		domain_kind = value
+		# An int outside the enum used to compose an EMPTY field: `field_snapshot`'s match falls through
+		# to `_: pass`, so the weight stays 0 everywhere while the node still reports a footprint. An
+		# unknown kind falls back to the declared default (REGION) - clamping instead would invent
+		# WHOLE_TERRAIN for any value above the enum, which repaints the whole map.
+		var kind := int(value)
+		if kind < 0 or kind >= TerrainTypes.DomainKind.size():
+			push_warning("[Terrainy] domain_kind %d is outside the enum; using REGION" % kind)
+			kind = TerrainTypes.DomainKind.REGION
+		domain_kind = kind as TerrainTypes.DomainKind
 		notify_property_list_changed()
 		_commit()
 
@@ -130,6 +138,25 @@ const Signature = preload("res://addons/terrainy/gen/eval/signature.gd")
 			_track_resource(null, c)
 		_commit()
 
+## How far (m) the terrain under a point of a laid route may move before the route counts as
+## having been left behind by it (see [method update_route_stale]).
+const ROUTE_TOLERANCE := 0.5
+## Two places closer together than this (m, in XZ) are the same route point.
+const ROUTE_PLACE := 0.01
+
+## The ground a laid route was laid on: per route point, its place and the height of the terrain
+## BELOW this field there, in the generator's space. Kept by [method update_route_stale] and saved
+## with the scene, so ground that moved while the scene was closed is still found. Not shown in
+## the Inspector, and it requests no rebuild: it describes the route, it does not shape it.
+@export_storage var route_ground: PackedVector3Array = PackedVector3Array()
+## True while the terrain under a point of this field's laid route has moved by more than
+## [constant ROUTE_TOLERANCE] since the point was laid. The scene dock shows it as a warning and
+## the gizmo in another colour. A finding, not a setting: nothing moves the route for it.
+var route_stale: bool = false
+## The farthest (m) the terrain has moved under a route point, as of the last
+## [method update_route_stale].
+var route_drift: float = 0.0
+
 var _bound_path: Path3D = null
 var _last_path_xform: Transform3D = Transform3D.IDENTITY
 
@@ -159,6 +186,34 @@ func _notification(what: int) -> void:
 	super._notification(what)
 	if what == NOTIFICATION_CHILD_ORDER_CHANGED and is_inside_tree():
 		_rebind_path()
+		if Engine.is_editor_hint():
+			update_configuration_warnings()
+
+func _append_warnings(out: PackedStringArray) -> void:
+	if domain_kind == TerrainTypes.DomainKind.CORRIDOR:
+		var path := get_domain_path_node()
+		if not domain_path.is_empty() and not (get_node_or_null(domain_path) is Path3D):
+			out.append("Domain Path '%s' does not point at a Path3D." % domain_path)
+		if path == null:
+			out.append("A Corridor needs a route: add a Path3D child (or set Domain Path).")
+		elif path.curve == null or path.curve.point_count < 2:
+			out.append("The route '%s' needs at least two curve points." % path.name)
+		elif route_stale and has_laid_route():
+			out.append("The terrain under this route has moved by up to %.1f m since the route was laid, so the route no longer follows it. Right-click the node: \"Drape Route on Terrain\" lays every point on the ground as it is now, \"Keep Route as Laid\" accepts the route where it is." % route_drift)
+	if is_zero_approx(strength):
+		out.append("Strength is 0, so this field has no effect.")
+	_append_shape_warnings(out)
+	out.append_array(mask_warnings(mask, self))
+
+## Warnings about what the field puts into the terrain (a heightmap reads its source instead).
+func _append_shape_warnings(out: PackedStringArray) -> void:
+	var additive := blend_mode == TerrainTypes.BlendMode.ADD or blend_mode == TerrainTypes.BlendMode.SUBTRACT
+	if not additive or not is_zero_approx(profile_height) or not surface_contributions.is_empty():
+		return
+	for r in relief_layers:
+		if r != null and r.enabled and not is_zero_approx(r.weight):
+			return
+	out.append("Profile Height is 0 and no relief layer is active, so this field adds nothing. Set Profile Height or add a relief layer.")
 
 func _validate_property(property: Dictionary) -> void:
 	var pname: String = property["name"]
@@ -182,6 +237,104 @@ func get_domain_path_node() -> Path3D:
 		if child is Path3D:
 			return child
 	return null
+
+# --- Laid routes ----------------------------------------------------------------------------------
+# A corridor that takes its height from its route (a road, a river) is LAID on the terrain: its
+# points hold heights that were chosen against the ground as it was. Those heights are plain
+# numbers in the curve, so the route stays where it is when the ground below it moves, and turns
+# into a cutting or an embankment without a word. The functions below read the ground and say so.
+#
+# What is compared is the ground then and the ground now, not the route and the ground: a river
+# graded 30 m into a hillside is not a finding, a hill pushed under a road is.
+
+## True for a corridor that takes its height from its route.
+func has_laid_route() -> bool:
+	return domain_kind == TerrainTypes.DomainKind.CORRIDOR and elevation_origin == TerrainTypes.ElevationOrigin.CURVE
+
+## The control points of the route in world space. Empty without a route.
+func route_points() -> PackedVector3Array:
+	var points := PackedVector3Array()
+	var path := get_domain_path_node()
+	if path == null or path.curve == null:
+		return points
+	var xform := path.global_transform if path.is_inside_tree() else world_transform() * path.transform
+	for i in path.curve.point_count:
+		points.append(xform * path.curve.get_point_position(i))
+	return points
+
+## [method route_points] with each point's height taken from the terrain BELOW this field
+## ([method TerrainGenerator.get_heights_below]): the composed terrain holds the route itself, so
+## a route laid on that would follow its own cut. The points come back as they are while the
+## generator has no ground to report.
+func route_points_on_ground() -> PackedVector3Array:
+	var points := route_points()
+	var generator := get_generator() as TerrainGenerator
+	if generator == null or points.is_empty() or not generator.knows_ground_below():
+		return points
+	var ground: PackedFloat32Array = generator.get_heights_below(self, points)
+	for i in points.size():
+		points[i] = Vector3(points[i].x, ground[i], points[i].z)
+	return points
+
+## The ground under the route as it is now, in the form of [member route_ground]. Empty while the
+## generator has no ground to report.
+func route_ground_now() -> PackedVector3Array:
+	var generator := get_generator() as TerrainGenerator
+	if generator == null or not generator.knows_ground_below():
+		return PackedVector3Array()
+	var to_generator := generator.global_transform.affine_inverse()
+	var ground := route_points_on_ground()
+	for i in ground.size():
+		ground[i] = to_generator * ground[i]
+	return ground
+
+## The height [member route_ground] holds for the place [param at], or NAN when the route was
+## never laid there. Point [param index] is looked at first: it is the one, unless points were
+## added or removed.
+func _laid_ground(at: Vector3, index: int) -> float:
+	var flat := Vector2(at.x, at.z)
+	if index < route_ground.size() and flat.distance_to(Vector2(route_ground[index].x, route_ground[index].z)) < ROUTE_PLACE:
+		return route_ground[index].y
+	for laid in route_ground:
+		if flat.distance_to(Vector2(laid.x, laid.z)) < ROUTE_PLACE:
+			return laid.y
+	return NAN
+
+## Compare the ground under the route with the ground it was laid on, and set
+## [member route_stale] and [member route_drift].
+## [br]- Only the control points are looked at: between them a route spans the ground on purpose.
+## [br]- A point at a place the route was never laid on is new there (the route was just drawn, the
+## point moved, the scene is from before this check existed): the ground it finds becomes the
+## ground it was laid on. So moving a point, or the whole road, is never a finding; what the author
+## places is the author's.
+## [br]- Nothing is measured, and nothing changes, while the generator has no ground to report.
+##
+## Cheap enough to run after every rebuild (a few samples per point); it requests none itself.
+## Returns [member route_stale].
+func update_route_stale() -> bool:
+	var drift := 0.0
+	if has_laid_route():
+		var now := route_ground_now()
+		if now.is_empty():
+			return route_stale
+		var laid := PackedVector3Array()
+		for i in now.size():
+			var known := _laid_ground(now[i], i)
+			if is_nan(known):
+				known = now[i].y
+			laid.append(Vector3(now[i].x, known, now[i].z))
+			drift = maxf(drift, absf(now[i].y - known))
+		if laid != route_ground:
+			route_ground = laid
+	var stale := drift > ROUTE_TOLERANCE
+	var changed := stale != route_stale or (stale and not is_equal_approx(drift, route_drift))
+	route_stale = stale
+	route_drift = drift
+	if changed:
+		update_gizmos()
+		if Engine.is_editor_hint() and is_inside_tree():
+			update_configuration_warnings()
+	return route_stale
 
 func _rebind_path() -> void:
 	var path := get_domain_path_node() if is_inside_tree() or get_child_count() > 0 else null
@@ -219,7 +372,7 @@ func _fill_snapshot(snap, context: Dictionary) -> void:
 	snap.generator_y = gen_xform.origin.y
 	snap.strength = strength
 	match domain_kind:
-		TerrainTypes.DomainKind.GLOBAL:
+		TerrainTypes.DomainKind.WHOLE_TERRAIN:
 			snap.bounds = grid.world_rect() if grid else Rect2()
 		TerrainTypes.DomainKind.CORRIDOR:
 			snap.half_width = domain_width * 0.5
@@ -238,6 +391,8 @@ func _fill_snapshot(snap, context: Dictionary) -> void:
 	snap.relief_sin.clear()
 	snap.relief_sx.clear()
 	snap.relief_sy.clear()
+	snap.relief_mx.clear()
+	snap.relief_my.clear()
 	snap.relief_weight.clear()
 	snap.relief_offset.clear()
 	snap.relief_follow.clear()
@@ -250,8 +405,11 @@ func _fill_snapshot(snap, context: Dictionary) -> void:
 		snap.relief_noise.append(noise)
 		snap.relief_cos.append(cos(r.rotation))
 		snap.relief_sin.append(sin(r.rotation))
-		snap.relief_sx.append(r.scale.x)
-		snap.relief_sy.append(r.scale.y)
+		snap.relief_sx.append(absf(r.scale.x))
+		snap.relief_sy.append(absf(r.scale.y))
+		# The sign of a negative axis is the mirror: the lookup negates that local coordinate.
+		snap.relief_mx.append(-1.0 if r.scale.x < 0.0 else 1.0)
+		snap.relief_my.append(-1.0 if r.scale.y < 0.0 else 1.0)
 		snap.relief_weight.append(r.weight)
 		snap.relief_offset.append(r.offset)
 		snap.relief_follow.append(1 if r.follow_profile else 0)
@@ -275,7 +433,7 @@ func get_influence_bounds() -> Rect2:
 		return Rect2()
 	var generator := get_generator()
 	match domain_kind:
-		TerrainTypes.DomainKind.GLOBAL:
+		TerrainTypes.DomainKind.WHOLE_TERRAIN:
 			return generator.get_terrain_world_rect() if generator else Rect2()
 		TerrainTypes.DomainKind.CORRIDOR:
 			var path := get_domain_path_node()

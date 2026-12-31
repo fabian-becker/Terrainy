@@ -19,7 +19,9 @@ extends RefCounted
 ## `tests/cases/test_eval_core.gd` pins that each of these is still declared exactly once.
 
 ## Domain of a [TerrainFieldNode]: where it acts.
-enum DomainKind { REGION, CORRIDOR, GLOBAL }
+## `WHOLE_TERRAIN` used to be called `GLOBAL`, which collided with `Space.GLOBAL` and
+## `Scope`'s vocabulary: three different "global"s in one inspector.
+enum DomainKind { REGION, CORRIDOR, WHOLE_TERRAIN }
 
 ## Region footprint shape.
 enum RegionShape { CIRCLE, ELLIPSE, RECTANGLE }

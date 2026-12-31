@@ -1,0 +1,673 @@
+[gd_scene format=4 uid="uid://brwlwoafn7p4p"]
+
+[ext_resource type="Script" uid="uid://yc04lqk8lj23" path="res://addons/terrainy/gen/terrain_generator.gd" id="1_qp40k"]
+[ext_resource type="Script" uid="uid://c1300dancereu" path="res://addons/terrainy/gen/surface/texture_layer.gd" id="2_5s8pa"]
+[ext_resource type="Script" uid="uid://tjkwhtm3ewg1" path="res://addons/terrainy/gen/field_node.gd" id="3_ffclf"]
+[ext_resource type="Script" uid="uid://dbndfb5qd7x02" path="res://addons/terrainy/gen/relief_source.gd" id="4_suqkc"]
+[ext_resource type="Script" uid="uid://dl6ks77wjkxcd" path="res://addons/terrainy/gen/surface/surface_contribution.gd" id="5_gip8j"]
+[ext_resource type="Script" uid="uid://cp4nmatsnyvlp" path="res://addons/terrainy/gen/scatter_node.gd" id="6_tm3ni"]
+[ext_resource type="Script" uid="uid://bhbckhbd5gcvs" path="res://addons/terrainy/gen/masks/mask_resource.gd" id="7_ftu4v"]
+[ext_resource type="Script" uid="uid://bged1av2aadwi" path="res://addons/terrainy/gen/masks/mask_path.gd" id="8_pv1yg"]
+[ext_resource type="Shader" uid="uid://cdfdosjm7nrig" path="res://addons/terrainy/demo/meltwater.gdshader" id="9_qv27q"]
+[ext_resource type="Script" uid="uid://c76ix3s4dwu7n" path="res://addons/terrainy/demo/character_body_3d.gd" id="31_hfofr"]
+[ext_resource type="Texture2D" uid="uid://bjcgbtgi1crf6" path="res://addons/terrainy/demo/juniper/granite/albedo.png" id="granite_albedo"]
+[ext_resource type="Texture2D" uid="uid://bml7637nyunaq" path="res://addons/terrainy/demo/juniper/granite/normal.png" id="granite_normal"]
+[ext_resource type="Texture2D" uid="uid://ocv0njs6d8uf" path="res://addons/terrainy/demo/juniper/granite/roughness.png" id="granite_roughness"]
+[ext_resource type="Texture2D" uid="uid://dsrnjqqbqts6i" path="res://addons/terrainy/demo/juniper/meadow/albedo.png" id="meadow_albedo"]
+[ext_resource type="Texture2D" uid="uid://5euh1pbt5chf" path="res://addons/terrainy/demo/juniper/meadow/normal.png" id="meadow_normal"]
+[ext_resource type="Texture2D" uid="uid://dikf2apnopron" path="res://addons/terrainy/demo/juniper/meadow/roughness.png" id="meadow_roughness"]
+[ext_resource type="Texture2D" uid="uid://c10r718odu3bc" path="res://addons/terrainy/demo/juniper/scree/albedo.png" id="scree_albedo"]
+[ext_resource type="Texture2D" uid="uid://c1lrvdvx8fyyp" path="res://addons/terrainy/demo/juniper/scree/normal.png" id="scree_normal"]
+[ext_resource type="Texture2D" uid="uid://d2ntkw5inbyfk" path="res://addons/terrainy/demo/juniper/scree/roughness.png" id="scree_roughness"]
+[ext_resource type="Texture2D" uid="uid://brla3s8qt2qyu" path="res://addons/terrainy/demo/juniper/scrub/albedo.png" id="scrub_albedo"]
+[ext_resource type="Texture2D" uid="uid://b8cvwh4bnt8c1" path="res://addons/terrainy/demo/juniper/scrub/normal.png" id="scrub_normal"]
+[ext_resource type="Texture2D" uid="uid://bejstsnxyvptj" path="res://addons/terrainy/demo/juniper/scrub/roughness.png" id="scrub_roughness"]
+[ext_resource type="Texture2D" uid="uid://g2grav5f62mo" path="res://addons/terrainy/demo/juniper/shingle/albedo.png" id="shingle_albedo"]
+[ext_resource type="Texture2D" uid="uid://d03135pmijii6" path="res://addons/terrainy/demo/juniper/shingle/normal.png" id="shingle_normal"]
+[ext_resource type="Texture2D" uid="uid://cpmvxggo7s2dg" path="res://addons/terrainy/demo/juniper/shingle/roughness.png" id="shingle_roughness"]
+[ext_resource type="Texture2D" uid="uid://csbybpx8ubkrw" path="res://addons/terrainy/demo/juniper/snow/albedo.png" id="snow_albedo"]
+[ext_resource type="Texture2D" uid="uid://c7mshkp8iwb8r" path="res://addons/terrainy/demo/juniper/snow/normal.png" id="snow_normal"]
+[ext_resource type="Texture2D" uid="uid://dhv82yt8fttwh" path="res://addons/terrainy/demo/juniper/snow/roughness.png" id="snow_roughness"]
+[ext_resource type="Texture2D" uid="uid://basvg3yrkbo2q" path="res://addons/terrainy/demo/juniper/trail/albedo.png" id="trail_albedo"]
+[ext_resource type="Texture2D" uid="uid://cniu8n43dlwpq" path="res://addons/terrainy/demo/juniper/trail/normal.png" id="trail_normal"]
+[ext_resource type="Texture2D" uid="uid://m7kgthrxtmsv" path="res://addons/terrainy/demo/juniper/trail/roughness.png" id="trail_roughness"]
+
+[sub_resource type="Resource" id="Resource_humoj"]
+resource_name = "Sunlit shingle"
+script = ExtResource("2_5s8pa")
+layer_name = "Sunlit shingle"
+albedo_texture = ExtResource("shingle_albedo")
+albedo_color = Color(0.7921569, 0.6509804, 0.45490196, 1)
+normal_texture = ExtResource("shingle_normal")
+normal_strength = 0.68
+roughness_texture = ExtResource("shingle_roughness")
+uv_scale = Vector2(6.5, 6.5)
+height_min = -100.0
+height_max = 1.0
+height_falloff = 1.2
+slope_max = 60.0
+slope_falloff = 9.0
+
+[sub_resource type="Resource" id="Resource_atj1r"]
+resource_name = "Meadow"
+script = ExtResource("2_5s8pa")
+layer_name = "Meadow"
+albedo_texture = ExtResource("meadow_albedo")
+albedo_color = Color(0.5176471, 0.62352943, 0.30588236, 1)
+normal_texture = ExtResource("meadow_normal")
+normal_strength = 0.82
+roughness_texture = ExtResource("meadow_roughness")
+uv_scale = Vector2(16, 16)
+height_min = 2.0
+height_max = 15.0
+height_falloff = 3.2
+slope_max = 25.0
+slope_falloff = 9.0
+
+[sub_resource type="Resource" id="Resource_fblej"]
+resource_name = "Juniper scrub"
+script = ExtResource("2_5s8pa")
+layer_name = "Juniper scrub"
+albedo_texture = ExtResource("scrub_albedo")
+albedo_color = Color(0.3137255, 0.42745098, 0.27058825, 1)
+normal_texture = ExtResource("scrub_normal")
+normal_strength = 0.7
+roughness_texture = ExtResource("scrub_roughness")
+uv_scale = Vector2(12, 12)
+height_min = 14.0
+height_max = 29.0
+slope_max = 34.0
+slope_falloff = 9.0
+
+[sub_resource type="Resource" id="Resource_ri50g"]
+resource_name = "Granite"
+script = ExtResource("2_5s8pa")
+layer_name = "Granite"
+albedo_texture = ExtResource("granite_albedo")
+albedo_color = Color(0.40784314, 0.40392157, 0.4117647, 1)
+normal_texture = ExtResource("granite_normal")
+normal_strength = 1.08
+roughness_texture = ExtResource("granite_roughness")
+uv_scale = Vector2(25, 25)
+height_min = -100.0
+height_max = 100.0
+height_falloff = 3.0
+slope_min = 31.0
+slope_falloff = 9.0
+
+[sub_resource type="Resource" id="Resource_fhs4w"]
+resource_name = "Scree"
+script = ExtResource("2_5s8pa")
+layer_name = "Scree"
+albedo_texture = ExtResource("scree_albedo")
+albedo_color = Color(0.5764706, 0.5686275, 0.57254905, 1)
+normal_texture = ExtResource("scree_normal")
+normal_strength = 0.72
+roughness_texture = ExtResource("scree_roughness")
+uv_scale = Vector2(9.5, 9.5)
+height_min = 30.0
+height_max = 47.0
+height_falloff = 4.0
+slope_max = 63.0
+slope_falloff = 9.0
+
+[sub_resource type="Resource" id="Resource_hckdn"]
+resource_name = "Snow"
+script = ExtResource("2_5s8pa")
+layer_name = "Snow"
+albedo_texture = ExtResource("snow_albedo")
+albedo_color = Color(0.9372549, 0.96862745, 0.99215686, 1)
+normal_texture = ExtResource("snow_normal")
+normal_strength = 0.7
+roughness_texture = ExtResource("snow_roughness")
+uv_scale = Vector2(18, 18)
+height_min = 43.0
+height_max = 150.0
+height_falloff = 6.0
+slope_max = 48.0
+slope_falloff = 9.0
+
+[sub_resource type="Curve" id="Curve_35o0y"]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(0.3, 1), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="Curve" id="Curve_5633b"]
+_limits = [-1.0, 1.0, 0.0, 1.0]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_ojn4v"]
+frequency = 0.023
+fractal_octaves = 3
+
+[sub_resource type="Resource" id="Resource_lnqf1"]
+script = ExtResource("4_suqkc")
+noise = SubResource("FastNoiseLite_ojn4v")
+weight = 1.8
+follow_profile = true
+noise_seed = 13
+
+[sub_resource type="Curve" id="Curve_xrkvr"]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(0.3, 1), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="Curve" id="Curve_jke2l"]
+_limits = [-1.0, 1.0, 0.0, 1.0]
+_data = [Vector2(0, 0), 0.2, 0.2, 0, 0, Vector2(0.55, 0.45), 1.6, 1.6, 0, 0, Vector2(1, 1), 0.4, 0.4, 0, 0]
+point_count = 3
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_6se0s"]
+frequency = 0.043
+fractal_type = 2
+
+[sub_resource type="Resource" id="Resource_xwbvf"]
+script = ExtResource("4_suqkc")
+noise = SubResource("FastNoiseLite_6se0s")
+weight = 13.0
+follow_profile = true
+noise_seed = 142
+
+[sub_resource type="Curve" id="Curve_s8f7i"]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(0.3, 1), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="Curve" id="Curve_c5ued"]
+_limits = [-1.0, 1.0, 0.0, 1.0]
+_data = [Vector2(0, 0), 0.2, 0.2, 0, 0, Vector2(0.55, 0.45), 1.6, 1.6, 0, 0, Vector2(1, 1), 0.4, 0.4, 0, 0]
+point_count = 3
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_mtxek"]
+frequency = 0.043
+fractal_type = 2
+
+[sub_resource type="Resource" id="Resource_3uwdr"]
+script = ExtResource("4_suqkc")
+noise = SubResource("FastNoiseLite_mtxek")
+weight = 9.0
+follow_profile = true
+noise_seed = 425
+
+[sub_resource type="Curve" id="Curve_n48xw"]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(0.3, 1), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="Curve" id="Curve_7d4vd"]
+_limits = [-1.0, 1.0, 0.0, 1.0]
+_data = [Vector2(0, 0), 0.2, 0.2, 0, 0, Vector2(0.55, 0.45), 1.6, 1.6, 0, 0, Vector2(1, 1), 0.4, 0.4, 0, 0]
+point_count = 3
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_5aidq"]
+frequency = 0.043
+fractal_type = 2
+
+[sub_resource type="Resource" id="Resource_ydmkw"]
+script = ExtResource("4_suqkc")
+noise = SubResource("FastNoiseLite_5aidq")
+weight = 14.0
+follow_profile = true
+noise_seed = 415
+
+[sub_resource type="Curve" id="Curve_qsjsw"]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(0.3, 1), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="Curve" id="Curve_cnwgp"]
+_limits = [-1.0, 1.0, 0.0, 1.0]
+_data = [Vector2(0, 0), 0.2, 0.2, 0, 0, Vector2(0.55, 0.45), 1.6, 1.6, 0, 0, Vector2(1, 1), 0.4, 0.4, 0, 0]
+point_count = 3
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_ne47r"]
+frequency = 0.043
+fractal_type = 2
+
+[sub_resource type="Resource" id="Resource_55kc0"]
+script = ExtResource("4_suqkc")
+noise = SubResource("FastNoiseLite_ne47r")
+weight = 10.0
+follow_profile = true
+noise_seed = 5
+
+[sub_resource type="Curve" id="Curve_gwp7b"]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(0.3, 1), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="Curve" id="Curve_lunm3"]
+_limits = [-1.0, 1.0, 0.0, 1.0]
+_data = [Vector2(0, 0), 0.2, 0.2, 0, 0, Vector2(0.55, 0.45), 1.6, 1.6, 0, 0, Vector2(1, 1), 0.4, 0.4, 0, 0]
+point_count = 3
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_t44ul"]
+frequency = 0.043
+fractal_type = 2
+
+[sub_resource type="Resource" id="Resource_p4gsk"]
+script = ExtResource("4_suqkc")
+noise = SubResource("FastNoiseLite_t44ul")
+weight = 9.0
+follow_profile = true
+noise_seed = 17
+
+[sub_resource type="Curve" id="Curve_pgisf"]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(0.3, 1), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="Curve" id="Curve_682fi"]
+_limits = [-1.0, 1.0, 0.0, 1.0]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_d25l4"]
+frequency = 0.023
+fractal_octaves = 3
+
+[sub_resource type="Resource" id="Resource_hnx57"]
+script = ExtResource("4_suqkc")
+noise = SubResource("FastNoiseLite_d25l4")
+weight = 2.2
+follow_profile = true
+noise_seed = 90
+
+[sub_resource type="Curve" id="Curve_7vis4"]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(0.3, 1), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="Curve" id="Curve_e6tsd"]
+_limits = [-1.0, 1.0, 0.0, 1.0]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_bagc4"]
+frequency = 0.023
+fractal_octaves = 3
+
+[sub_resource type="Resource" id="Resource_6fudb"]
+script = ExtResource("4_suqkc")
+noise = SubResource("FastNoiseLite_bagc4")
+weight = 2.4
+follow_profile = true
+noise_seed = 96
+
+[sub_resource type="Curve" id="Curve_0vwlg"]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(0.3, 1), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="Curve" id="Curve_o4wur"]
+_limits = [-1.0, 1.0, 0.0, 1.0]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_taurq"]
+frequency = 0.023
+fractal_octaves = 3
+
+[sub_resource type="Resource" id="Resource_c5ty5"]
+script = ExtResource("4_suqkc")
+noise = SubResource("FastNoiseLite_taurq")
+weight = 1.5
+follow_profile = true
+noise_seed = 91
+
+[sub_resource type="Curve" id="Curve_1afec"]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(0.3, 1), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="Curve" id="Curve_s3dmy"]
+_limits = [-1.0, 1.0, 0.0, 1.0]
+_data = [Vector2(0, -0.2), 0.0, 0.0, 0, 0, Vector2(0.3, 0.2), 1.2, 1.2, 0, 0, Vector2(1, 1), 0.3, 0.3, 0, 0]
+point_count = 3
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_8ftsc"]
+frequency = 0.08
+fractal_octaves = 3
+
+[sub_resource type="Resource" id="Resource_ssn7l"]
+script = ExtResource("4_suqkc")
+noise = SubResource("FastNoiseLite_8ftsc")
+weight = 2.0
+follow_profile = true
+noise_seed = 45
+
+[sub_resource type="Curve" id="Curve_547n4"]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(0.66, 1), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="Curve" id="Curve_yto1t"]
+_limits = [-1.0, 1.0, 0.0, 1.0]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(0.3, 1), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_78vyj"]
+frequency = 0.008
+fractal_octaves = 3
+
+[sub_resource type="Resource" id="Resource_gudfk"]
+script = ExtResource("4_suqkc")
+noise = SubResource("FastNoiseLite_78vyj")
+weight = 3.0
+follow_profile = true
+
+[sub_resource type="Curve3D" id="Curve3D_dpswx"]
+_data = {
+"points": PackedVector3Array(1.5, 0, -5.5, -1.5, 0, 5.5, -3, 0, -112, -1, 0, -9.5, 1, 0, 9.5, -12, 0, -79, -2.3333333, 0, -7.8333335, 2.3333333, 0, 7.8333335, 3, 0, -55, 0.16666667, 0, -3.8333333, -0.16666667, 0, 3.8333333, 2, 0, -32),
+"tilts": PackedFloat32Array(0, 0, 0, 0)
+}
+point_count = 4
+
+[sub_resource type="Curve" id="Curve_0t26q"]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(0.66, 1), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="Curve" id="Curve_suavg"]
+_limits = [-1.0, 1.0, 0.0, 1.0]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="Curve3D" id="Curve3D_dhkot"]
+_data = {
+"points": PackedVector3Array(-2.1666667, 0, -4.3333335, 2.1666667, 0, 4.3333335, -10, 37.483665, -81, -2, 0, -8.166667, 2, 0, 8.166667, 3, 12.885855, -55, 2.5, 0, -7.6666665, -2.5, 0, 7.6666665, 2, 10.683819, -32, 1, 0, -6.8333335, -1, 0, 6.8333335, -12, 12.9524355, -9, -4, 0, -5.1666665, 4, 0, 5.1666665, -4, 10.035651, 9, -1.6666666, 0, -5.3333335, 1.6666666, 0, 5.3333335, 12, 7.6187444, 22, 1.3333334, 0, -7.1666665, -1.3333334, 0, 7.1666665, 6, 3.164035, 41, 0.33333334, 0, -4, -0.33333334, 0, 4, 4, 0.28733873, 65),
+"tilts": PackedFloat32Array(0, 0, 0, 0, 0, 0, 0, 0)
+}
+point_count = 8
+
+[sub_resource type="Curve" id="Curve_q2c32"]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(0.63, 1), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="Resource" id="Resource_lmrs7"]
+resource_name = "Ochre trail"
+script = ExtResource("2_5s8pa")
+layer_name = "Ochre trail"
+albedo_texture = ExtResource("trail_albedo")
+albedo_color = Color(0.827451, 0.5764706, 0.3254902, 1)
+normal_texture = ExtResource("trail_normal")
+normal_strength = 0.73
+roughness_texture = ExtResource("trail_roughness")
+uv_scale = Vector2(7.5, 7.5)
+height_min = -100.0
+height_max = 100.0
+height_falloff = 2.0
+slope_falloff = 9.0
+
+[sub_resource type="Resource" id="Resource_d5eib"]
+script = ExtResource("5_gip8j")
+texture_layer = SubResource("Resource_lmrs7")
+
+[sub_resource type="Curve3D" id="Curve3D_fgsy6"]
+_data = {
+"points": PackedVector3Array(2.1666667, -0.16666667, 1, -2.1666667, 0.16666667, -1, 65, 12.838556, 67, 4, -0.3499999, 4, -4, 0.3499999, -4, 52, 13.148018, 61, 1.3333334, -0.7833333, 5.5, -1.3333334, 0.7833333, -5.5, 41, 13.892838, 43, -3.6666667, -1.2333332, 4, 3.6666667, 1.2333332, -4, 44, 17.106392, 28, -2.8333333, -0.48333326, 3.6666667, 2.8333333, 0.48333326, -3.6666667, 63, 21.554617, 19, 2.5, 0.2666664, 2.5333333, -2.5, -0.2666664, -2.5333333, 61, 19.429428, 6, 4.1666665, 0.6000001, 0.5, -4.1666665, -0.6000001, -0.5, 48, 18.309258, 3.8, 4.5, 1.5333334, 2.3, -4.5, -1.5333334, -2.3, 36, 15.586429, 3, 1.8333334, 1.1666665, 5.3333335, -1.8333334, -1.1666665, -5.3333335, 21, 8.806921, -10, -2.5, -0.44999996, 4.5, 2.5, 0.44999996, -4.5, 25, 9.083492, -29, -1.8333334, -0.5666666, 1.3333334, 1.8333334, 0.5666666, -1.3333334, 36, 11.613196, -37),
+"tilts": PackedFloat32Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+}
+point_count = 11
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_aemd2"]
+cull_mode = 2
+vertex_color_use_as_albedo = true
+vertex_color_is_srgb = true
+
+[sub_resource type="ArrayMesh" id="ArrayMesh_lujhk"]
+resource_name = "Silver fir"
+_surfaces = [{
+"aabb": AABB(-1.232443, -0.4, -1.232443, 2.464886, 6, 2.464886),
+"attribute_data": PackedByteArray("WUc3/1lHN/9mVUb/WUc3/1lHN/9mVUb/WUc3/1lHN/9mVUb/WUc3/1lHN/9mVUb/WUc3/1lHN/9mVUb/WUc3/1lHN/9mVUb/WUc3/1lHN/9mVUb/WUc3/1lHN/9mVUb/GENA/xhDQP8qUk//GENA/xhDQP8qUk//GENA/xhDQP8qUk//GENA/xhDQP8qUk//GENA/xhDQP8qUk//GENA/xhDQP8qUk//GENA/xhDQP8qUk//GENA/xhDQP8qUk//IFlM/yBZTP8xZlr/IFlM/yBZTP8xZlr/IFlM/yBZTP8xZlr/IFlM/yBZTP8xZlr/IFlM/yBZTP8xZlr/IFlM/yBZTP8xZlr/IFlM/yBZTP8xZlr/IFlM/yBZTP8xZlr/MHFa/zBxWv9AfGf/MHFa/zBxWv9AfGf/MHFa/zBxWv9AfGf/MHFa/zBxWv9AfGf/MHFa/zBxWv9AfGf/MHFa/zBxWv9AfGf/MHFa/zBxWv9AfGf/MHFa/zBxWv9AfGf/"),
+"format": 34359738383,
+"material": SubResource("StandardMaterial3D_aemd2"),
+"primitive": 3,
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 96,
+"vertex_data": PackedByteArray("exQuPs3MzL4AAAAAsS/2Pc3MzL6xL/Y9AAAAAJqZGUAAAAAAsS/2Pc3MzL6xL/Y91wNAI83MzL57FC4+AAAAAJqZGUAAAAAA1wNAI83MzL57FC4+sS/2vc3MzL6xL/Y9AAAAAJqZGUAAAAAAsS/2vc3MzL6xL/Y9exQuvs3MzL7XA8AjAAAAAJqZGUAAAAAAexQuvs3MzL7XA8AjsS/2vc3MzL6xL/a9AAAAAJqZGUAAAAAAsS/2vc3MzL6xL/a94QIQpM3MzL57FC6+AAAAAJqZGUAAAAAA4QIQpM3MzL57FC6+sS/2Pc3MzL6xL/a9AAAAAJqZGUAAAAAAsS/2Pc3MzL6xL/a9exQuPs3MzL7XA0CkAAAAAJqZGUAAAAAAKs2cP2ZmJj/TlgQ/9f3/PmZmJj+xwJ0/AAAAADMzc0AAAAAA9f3/PmZmJj+xwJ0/05YEv2ZmJj8qzZw/AAAAADMzc0AAAAAA05YEv2ZmJj8qzZw/scCdv2ZmJj/1/f8+AAAAADMzc0AAAAAAscCdv2ZmJj/1/f8+Ks2cv2ZmJj/TlgS/AAAAADMzc0AAAAAAKs2cv2ZmJj/TlgS/9f3/vmZmJj+xwJ2/AAAAADMzc0AAAAAA9f3/vmZmJj+xwJ2/05YEP2ZmJj8qzZy/AAAAADMzc0AAAAAA05YEP2ZmJj8qzZy/scCdP2ZmJj/1/f++AAAAADMzc0AAAAAAscCdP2ZmJj/1/f++Ks2cP2ZmJj/TlgQ/AAAAADMzc0AAAAAATzFEP5qZ2T/qAUo/TZODvJqZ2T/1yIw/AAAAAGZmlkAAAAAATZODvJqZ2T/1yIw/6gFKv5qZ2T9PMUQ/AAAAAGZmlkAAAAAA6gFKv5qZ2T9PMUQ/9ciMv5qZ2T9Nk4O8AAAAAGZmlkAAAAAA9ciMv5qZ2T9Nk4O8TzFEv5qZ2T/qAUq/AAAAAGZmlkAAAAAATzFEv5qZ2T/qAUq/TZODPJqZ2T/1yIy/AAAAAGZmlkAAAAAATZODPJqZ2T/1yIy/6gFKP5qZ2T9PMUS/AAAAAGZmlkAAAAAA6gFKP5qZ2T9PMUS/9ciMP5qZ2T9Nk4M8AAAAAGZmlkAAAAAA9ciMP5qZ2T9Nk4M8TzFEP5qZ2T/qAUo/AAAAAGZmlkAAAAAA0PyZPs3MLEAnCkY/Sy+rvs3MLEBfekI/AAAAADMzs0AAAAAASy+rvs3MLEBfekI/JwpGv83MLEDQ/Jk+AAAAADMzs0AAAAAAJwpGv83MLEDQ/Jk+X3pCv83MLEBLL6u+AAAAADMzs0AAAAAAX3pCv83MLEBLL6u+0PyZvs3MLEAnCka/AAAAADMzs0AAAAAA0PyZvs3MLEAnCka/Sy+rPs3MLEBfekK/AAAAADMzs0AAAAAASy+rPs3MLEBfekK/JwpGP83MLEDQ/Jm+AAAAADMzs0AAAAAAJwpGP83MLEDQ/Jm+X3pCP83MLEBLL6s+AAAAADMzs0AAAAAAX3pCP83MLEBLL6s+0PyZPs3MLEAnCkY/AAAAADMzs0AAAAAAx9ZEhZNdbrtcvUSFH1WLrP9//v8AAP+/XL1EhR9Vi6z/f1OHjn/eg/9//v8AAP+//39Th45/3oOiQkSFJqgJqv9//v8AAP+/okJEhSaoCapTB1OHjn9YvP9//v8AAP+/UwdTh45/WLxEBaHCH1XjqP9//v8AAP+/RAWhwh9V46ir+P//QHg4gP9//v8AAP+/q/j//0B4OIC6+qHCCa1Bq/9//v8AAP+/uvqhwgmtQau6+japHqNBu/9//v8AAP+/CcQwn4lZfsjlm1SfrlmIpv9///8AAP+/5ZtUn65ZiKY7YzCfUY2cmv9///8AAP+/O2Mwn1GNnJo7O1Sfp4wurP9///8AAP+/OztUn6eMLqwwH/S7+lhbrP9///8AAP+/MB/0u/pYW6xVHxnkl0jJkv9///8AAP+/VR8Z5JdIyZLO4DrjhrB6iv9///8AAP+/zuA644aweoqp4Dq7b5NHzv9///8AAP+/qeA6u2+TR84JxDCfiVl+yP9///8AAP+/E7Jamo1O5bWlfvqht3XglP9///8AAP+/pX76obd14JRvTFqa0piSpv9///8AAP+/b0xamtKYkqb7IVSjXXNzsP9///8AAP+/+yFUo11zc7BbGurNF06zof9///8AAP+/WxrqzRdOs6ED3qT+9lUthf9///8AAP+/A96k/vZVLYWj5W7MN7cxr/9///8AAP+/o+VuzDe3Ma+p3Pqhc3Nrz/9///8AAP+/qdz6oXNza88TslqajU7ltf9///8AAP+/V50slw9eEKHbX9WWDpZXm/9///8AAP+/21/Vlg6WV5uFNCyXIZRVsP9///8AAP+/hTQslyGUVbDVFvi241v/rv9///8AAP+/1Rb4tuNb/64tF6bie1GUkf9///8AAP+/LRem4ntRlJEp6dvfm6yMkP9///8AAP+/Kenb35usjJDR6IS0UZx+x/9///8AAP+/0eiEtFGcfscFydWWoVk9xP9///8AAP+/BcnVlqFZPcRXnSyXD14Qof9///8AAP+/")
+}]
+
+[sub_resource type="Curve" id="Curve_qwsyu"]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(0.3, 1), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="Resource" id="Resource_508o2"]
+script = ExtResource("8_pv1yg")
+path_node = NodePath("../Pass road/Route")
+width = 12.0
+falloff = SubResource("Curve_qwsyu")
+invert = true
+
+[sub_resource type="Curve" id="Curve_54uhd"]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(0.3, 1), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="Resource" id="Resource_eddyk"]
+script = ExtResource("8_pv1yg")
+path_node = NodePath("../Meltwater river/Route")
+width = 32.0
+falloff = SubResource("Curve_54uhd")
+invert = true
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_vkrxk"]
+render_priority = 0
+shader = ExtResource("9_qv27q")
+shader_parameter/deep = Color(0.035, 0.33, 0.43, 1)
+shader_parameter/shallows = Color(0.21, 0.76, 0.71, 1)
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_qyirc"]
+material = SubResource("ShaderMaterial_vkrxk")
+size = Vector2(2200, 2200)
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_mcghs"]
+sky_top_color = Color(0.2509804, 0.46666667, 0.6862745, 1)
+sky_horizon_color = Color(0.9137255, 0.7882353, 0.6784314, 1)
+sky_curve = 0.22
+ground_bottom_color = Color(0.5254902, 0.60784316, 0.7294118, 1)
+ground_horizon_color = Color(0.9137255, 0.7882353, 0.6784314, 1)
+
+[sub_resource type="Sky" id="Sky_1sftt"]
+sky_material = SubResource("ProceduralSkyMaterial_mcghs")
+
+[sub_resource type="Environment" id="Environment_3os5p"]
+background_mode = 2
+sky = SubResource("Sky_1sftt")
+ambient_light_source = 3
+ambient_light_energy = 0.53
+tonemap_mode = 3
+fog_enabled = true
+fog_light_color = Color(0.73333335, 0.84313726, 0.9098039, 1)
+fog_density = 0.00058
+fog_sky_affect = 0.25
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_hfofr"]
+
+[node name="JuniperPass" type="Node3D" unique_id=183998571]
+
+[node name="Terrain" type="Node3D" parent="." unique_id=1855964819]
+script = ExtResource("1_qp40k")
+terrain_size = 320.0
+terrain_resolution = 320
+chunk_size = 64
+base_height = -7.0
+noise_seed = 128
+texture_layers = Array[ExtResource("2_5s8pa")]([SubResource("Resource_humoj"), SubResource("Resource_atj1r"), SubResource("Resource_fblej"), SubResource("Resource_ri50g"), SubResource("Resource_fhs4w"), SubResource("Resource_hckdn")])
+navigation_enabled = false
+paint_section = "gen_27ead158"
+
+[node name="Valley floor" type="Node3D" parent="Terrain" unique_id=1453740110]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -48)
+script = ExtResource("3_ffclf")
+region_size = Vector2(419.99945, 419.99945)
+domain_falloff = SubResource("Curve_35o0y")
+profile = SubResource("Curve_5633b")
+profile_height = 17.0
+relief_layers = Array[ExtResource("4_suqkc")]([SubResource("Resource_lnqf1")])
+metadata/_terrainy_landform = "hill"
+
+[node name="West summit" type="Node3D" parent="Terrain" unique_id=1731354891]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -55, 0, -82)
+script = ExtResource("3_ffclf")
+region_size = Vector2(138.83942, 138.83942)
+domain_falloff = SubResource("Curve_xrkvr")
+profile = SubResource("Curve_jke2l")
+profile_height = 30.04308437295889
+relief_layers = Array[ExtResource("4_suqkc")]([SubResource("Resource_xwbvf")])
+metadata/_terrainy_landform = "mountain"
+
+[node name="North saddle" type="Node3D" parent="Terrain" unique_id=179758469]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13, 0, -104)
+script = ExtResource("3_ffclf")
+region_size = Vector2(105, 105)
+domain_falloff = SubResource("Curve_s8f7i")
+profile = SubResource("Curve_c5ued")
+profile_height = 43.0
+relief_layers = Array[ExtResource("4_suqkc")]([SubResource("Resource_3uwdr")])
+metadata/_terrainy_landform = "mountain"
+
+[node name="East summit" type="Node3D" parent="Terrain" unique_id=1434912445]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0, -91)
+script = ExtResource("3_ffclf")
+region_size = Vector2(129.24529, 129.24529)
+domain_falloff = SubResource("Curve_n48xw")
+profile = SubResource("Curve_7d4vd")
+profile_height = 61.99999999999999
+relief_layers = Array[ExtResource("4_suqkc")]([SubResource("Resource_ydmkw")])
+metadata/_terrainy_landform = "mountain"
+
+[node name="Granite spur" type="Node3D" parent="Terrain" unique_id=626035576]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 87, 0, -39)
+script = ExtResource("3_ffclf")
+region_size = Vector2(114, 114)
+domain_falloff = SubResource("Curve_qsjsw")
+profile = SubResource("Curve_cnwgp")
+profile_height = 47.191199999999995
+relief_layers = Array[ExtResource("4_suqkc")]([SubResource("Resource_55kc0")])
+metadata/_terrainy_landform = "mountain"
+
+[node name="West ridge" type="Node3D" parent="Terrain" unique_id=1549906816]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -95, 0, -18)
+script = ExtResource("3_ffclf")
+region_size = Vector2(115.99999, 115.99999)
+domain_falloff = SubResource("Curve_gwp7b")
+profile = SubResource("Curve_lunm3")
+profile_height = 39.0
+relief_layers = Array[ExtResource("4_suqkc")]([SubResource("Resource_p4gsk")])
+metadata/_terrainy_landform = "mountain"
+
+[node name="Meadow" type="Node3D" parent="Terrain" unique_id=236797188]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -48.94367, -2.234558, 5)
+script = ExtResource("3_ffclf")
+region_size = Vector2(154.6185, 154.6185)
+domain_falloff = SubResource("Curve_pgisf")
+profile = SubResource("Curve_682fi")
+profile_height = 15.667339073600004
+relief_layers = Array[ExtResource("4_suqkc")]([SubResource("Resource_hnx57")])
+metadata/_terrainy_landform = "hill"
+
+[node name="Lookout hill" type="Node3D" parent="Terrain" unique_id=1911146172]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 60, 0, 22)
+script = ExtResource("3_ffclf")
+region_size = Vector2(126, 126)
+domain_falloff = SubResource("Curve_7vis4")
+profile = SubResource("Curve_e6tsd")
+profile_height = 17.5
+relief_layers = Array[ExtResource("4_suqkc")]([SubResource("Resource_6fudb")])
+metadata/_terrainy_landform = "hill"
+
+[node name="Headland" type="Node3D" parent="Terrain" unique_id=2063677749]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 67, 0, 62)
+script = ExtResource("3_ffclf")
+region_size = Vector2(91.159996, 91.159996)
+domain_falloff = SubResource("Curve_0vwlg")
+profile = SubResource("Curve_o4wur")
+profile_height = 10.6
+relief_layers = Array[ExtResource("4_suqkc")]([SubResource("Resource_c5ty5")])
+metadata/_terrainy_landform = "hill"
+
+[node name="Pine island" type="Node3D" parent="Terrain" unique_id=1729745956]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -43.91165, 0, 105.177)
+script = ExtResource("3_ffclf")
+region_shape = 1
+region_size = Vector2(76.31999, 58.29999)
+domain_falloff = SubResource("Curve_1afec")
+profile = SubResource("Curve_s3dmy")
+profile_height = 20.0976
+relief_layers = Array[ExtResource("4_suqkc")]([SubResource("Resource_ssn7l")])
+metadata/_terrainy_landform = "island"
+
+[node name="The Narrows" type="Node3D" parent="Terrain" unique_id=645343523]
+script = ExtResource("3_ffclf")
+domain_kind = 1
+domain_width = 41.0
+domain_falloff = SubResource("Curve_547n4")
+profile = SubResource("Curve_yto1t")
+profile_height = 1.15
+relief_layers = Array[ExtResource("4_suqkc")]([SubResource("Resource_gudfk")])
+blend_mode = 1
+metadata/_terrainy_landform = "canyon"
+
+[node name="Route" type="Path3D" parent="Terrain/The Narrows" unique_id=1121978345]
+curve = SubResource("Curve3D_dpswx")
+
+[node name="Meltwater river" type="Node3D" parent="Terrain" unique_id=472395096]
+script = ExtResource("3_ffclf")
+domain_kind = 1
+domain_width = 27.999999999999996
+domain_falloff = SubResource("Curve_0t26q")
+profile = SubResource("Curve_suavg")
+profile_height = -21.459353598717446
+elevation_origin = 1
+blend_mode = 3
+metadata/_terrainy_landform = "river"
+
+[node name="Route" type="Path3D" parent="Terrain/Meltwater river" unique_id=568975151]
+curve = SubResource("Curve3D_dhkot")
+
+[node name="Pass road" type="Node3D" parent="Terrain" unique_id=824669649]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.7008095, 0, -1.592804)
+script = ExtResource("3_ffclf")
+domain_kind = 1
+domain_width = 17.063426081165478
+domain_falloff = SubResource("Curve_q2c32")
+profile_height = -0.2
+elevation_origin = 1
+blend_mode = 6
+surface_contributions = Array[ExtResource("5_gip8j")]([SubResource("Resource_d5eib")])
+metadata/_terrainy_landform = "road"
+
+[node name="Route" type="Path3D" parent="Terrain/Pass road" unique_id=92918163]
+curve = SubResource("Curve3D_fgsy6")
+
+[node name="Silver firs" type="Node3D" parent="Terrain" unique_id=819677128]
+script = ExtResource("6_tm3ni")
+mesh = SubResource("ArrayMesh_lujhk")
+density = 3.8
+masks = Array[ExtResource("7_ftu4v")]([SubResource("Resource_508o2"), SubResource("Resource_eddyk")])
+placement_scope = 2
+slope_max = 32.0
+elevation_min = 2.1
+elevation_max = 29.0
+scale_min = 0.48
+scale_max = 1.22
+align_to_normal = 0.615
+
+[node name="Lake" type="MeshInstance3D" parent="." unique_id=733276133]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.11167526, 0, -0.03779602)
+cast_shadow = 0
+mesh = SubResource("PlaneMesh_qyirc")
+
+[node name="Late sun" type="DirectionalLight3D" parent="." unique_id=1541113333]
+transform = Transform3D(0.6819984, 0.49878204, -0.53487825, 0, 0.7313537, 0.6819984, 0.7313537, -0.46512178, 0.49878204, 0, 0, 0)
+light_color = Color(1, 0.8980392, 0.76862746, 1)
+light_energy = 1.18
+light_angular_distance = 0.75
+shadow_enabled = true
+directional_shadow_max_distance = 390.0
+
+[node name="Alpine sky" type="WorldEnvironment" parent="." unique_id=1142817399]
+environment = SubResource("Environment_3os5p")
+
+[node name="CharacterBody3D" type="CharacterBody3D" parent="Alpine sky" unique_id=765465811]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 21.946468, 0)
+script = ExtResource("31_hfofr")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Alpine sky/CharacterBody3D" unique_id=1324032202]
+shape = SubResource("SphereShape3D_hfofr")
+
+[node name="Neck" type="Node3D" parent="Alpine sky/CharacterBody3D" unique_id=1034874585]
+
+[node name="Overlook" type="Camera3D" parent="Alpine sky/CharacterBody3D/Neck" unique_id=373660509]
+current = true
+fov = 49.0
+far = 1400.0

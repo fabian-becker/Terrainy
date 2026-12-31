@@ -24,6 +24,9 @@ class Unit:
 	var strength: float = 1.0
 	var children: Array = []
 	var signature: String = ""
+	## [member signature] without the children's part: what THIS unit is, so a plan diff can tell a
+	## changed unit from an ancestor whose recursive signature only changed because of it.
+	var own_signature: String = ""
 	## World XZ bounds (dirty bookkeeping)
 	var bounds: Rect2 = Rect2()
 	## Surface contributions: Array of Dictionary {layer, mode, strength, gate}
@@ -37,6 +40,12 @@ var paint_layers: Array = []
 var structure: PackedInt64Array = PackedInt64Array()
 var signature: String = ""
 var unit_count: int = 0
+## Diagnostics of the scan, in encounter order: one entry per node it dropped although the inspector
+## shows it as part of the composition (a hidden container, a composable node under a modifier or a
+## hole, a contribution with no target layer), with the reason. The same text is pushed as a warning
+## and counted in the generator's `get_diagnostics()["counters"]`, so a tool or a test can read it
+## without a log.
+var notes: PackedStringArray = PackedStringArray()
 
 func _init() -> void:
 	root.kind = UnitKind.ROOT

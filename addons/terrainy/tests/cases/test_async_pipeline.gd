@@ -18,7 +18,7 @@ func test_threaded_compose_does_not_block_the_frame() -> void:
 	var deadline := Time.get_ticks_msec() + 60000
 	while gen.is_rebuilding() and Time.get_ticks_msec() < deadline:
 		var t0 := Time.get_ticks_msec()
-		gen._process(0.0)
+		step(gen)
 		worst = maxi(worst, Time.get_ticks_msec() - t0)
 		frames += 1
 		OS.delay_usec(1000)
@@ -34,7 +34,7 @@ func test_edit_during_rebuild_is_not_lost() -> void:
 	var f := make_field(3.0, Vector2(20, 20))
 	gen.add_child(f)
 	spawn(gen)
-	gen._process(0.0)
+	step(gen)
 	f.profile_height = 9.0  # while the first rebuild is in flight
 	t.check(settle(gen), "settled")
 	t.check_almost_eq(h_at(gen, 0, 0), 9.0, "the later edit wins")
@@ -70,22 +70,23 @@ func test_stale_chunk_result_is_discarded() -> void:
 	var gen := build(make_generator(64, 64.0), [make_field(4.0, Vector2(30, 30))])
 	var chunk = gen.get_chunk_manager().chunks[Vector2i(0, 0)]
 	var before = chunk.mesh_instance.mesh
-	gen._applier.apply_chunk_result({
+	applier_of(gen).apply_chunk_result({
 		"key": chunk.key, "revision": chunk.edit_revision - 1,
 		"arrays": [], "heightmap": null,
 	})
 	t.check(chunk.mesh_instance.mesh == before, "superseded result did not replace the mesh")
 
 func test_collision_range_keeps_shapes_only_near_the_camera() -> void:
-	# The physics range is measured from the LOD camera, or from the generator when there is none.
-	# Park the generator far from the world origin so the measurement point lies outside every chunk
-	# regardless of which reference source this run resolves (a leftover camera from an earlier case
-	# used to decide that, which made the assertion order-dependent).
+	# The physics range is measured from the LOD camera. The terrain is parked far away from it, so
+	# every chunk is out of a small range.
+	var camera := Camera3D.new()
+	spawn(camera)
+	camera.make_current()
 	var gen := build(make_generator(128, 128.0, func(g: TerrainGenerator) -> void:
 		g.chunk_size = 32
 		g.position = Vector3(10000.0, 0.0, 10000.0)), [make_field(4.0, Vector2(60, 60))])
 	var chunks = gen.get_chunk_manager().chunks
-	var applier = gen._applier
+	var applier = applier_of(gen)
 	# 0 = physics everywhere, which is the 1.x behaviour and the default.
 	for chunk in chunks.values():
 		t.check(not chunk.collision_shape.disabled, "shape active with collision_range = 0")
@@ -114,7 +115,7 @@ func test_collision_refresh_is_queued_not_built_in_one_frame() -> void:
 	# a budgeted slice and the rest waits.
 	var gen := build(make_generator(256, 256.0, func(g: TerrainGenerator) -> void:
 		g.chunk_size = 32), [make_field(4.0, Vector2(60, 60))])
-	var applier = gen._applier
+	var applier = applier_of(gen)
 	gen.collision_triangle_budget = 2000
 	t.check(applier.collision_refresh_pending, "a collision setting change queues a refresh")
 	applier.step_collision_refresh(false)
@@ -130,7 +131,7 @@ func test_all_applied_tail_gets_its_own_frame() -> void:
 	# DESIGN.md §7.4: the tail (material refresh + report) is one budget unit of its own, so a frame
 	# that already committed may not also run it.
 	var gen := build(make_generator(), [make_field(3.0, Vector2(20, 20))])
-	var applier = gen._applier
+	var applier = applier_of(gen)
 	gen.chunk_apply_budget_ms = 8
 	gen.tail_budget_ms = 2
 	applier._budgeted_window = true

@@ -56,6 +56,12 @@ func begin_rebuild(rebuild_id: int) -> void:
 func record(phase: String, elapsed_ms: int) -> void:
 	_phases[phase] = int(_phases.get(phase, 0)) + elapsed_ms
 
+## Record a per-item duration that reports only the LAST value, for `*_last` keys. [method record]
+## accumulates by design, so using it for such a key silently reported the sum of every bake since
+## the rebuild started.
+func set_last(phase: String, elapsed_ms: int) -> void:
+	_phases[phase] = elapsed_ms
+
 func count(counter: String, amount: int = 1) -> void:
 	_counters[counter] = int(_counters.get(counter, 0)) + amount
 

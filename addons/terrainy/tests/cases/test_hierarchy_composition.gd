@@ -5,7 +5,7 @@ extends "res://addons/terrainy/tests/framework/test_case.gd"
 
 func _global(height: float) -> TerrainFieldNode:
 	var f := TerrainFieldNode.new()
-	f.domain_kind = TerrainTypes.DomainKind.GLOBAL
+	f.domain_kind = TerrainTypes.DomainKind.WHOLE_TERRAIN
 	f.profile_height = height
 	return f
 
@@ -31,6 +31,59 @@ func test_group_space_child_acts_on_the_composite() -> void:
 	var gen := build(make_generator(), [mountain])
 	t.check_almost_eq(h_at(gen, 0, 0), 15.0, "on the mountain")
 	t.check_almost_eq(h_at(gen, 20, 0), 5.0, "also beside it (siblings interfere at group level)")
+
+func test_fresh_modifier_defaults_to_its_field_once() -> void:
+	var hill := _flat(10.0, Vector2(20, 20))
+	var folder := Node3D.new()
+	hill.add_child(folder)
+	var cap := TerrainClampModifier.new()
+	cap.use_min = false
+	cap.max_height = 4.0
+	folder.add_child(cap)
+	var gen := build(make_generator(), [_global(20.0), hill])
+	t.check_eq(cap.space, TerrainTypes.Space.LOCAL, "a folder does not change the target")
+	t.check_almost_eq(h_at(gen, 0, 0), 24.0, "clamps the hill, not the base height")
+	t.check_almost_eq(h_at(gen, 20, 20), 20.0, "the terrain outside the hill stays intact")
+	var other := TerrainSmoothModifier.new()
+	gen.add_child(other)
+	t.check_eq(other.space, TerrainTypes.Space.GROUP, "root modifiers stay Group")
+	other.reparent(hill)
+	t.check_eq(other.space, TerrainTypes.Space.GROUP, "reparenting never rewrites scope")
+
+func test_live_field_modifier_respects_explicit_scope() -> void:
+	var field := make_field()
+	build(make_generator(), [field])
+	var fresh := TerrainTerraceModifier.new()
+	field.add_child(fresh)
+	t.check_eq(fresh.space, TerrainTypes.Space.LOCAL, "adding directly under a live field")
+	for choice in [TerrainTypes.Space.GROUP, TerrainTypes.Space.GLOBAL]:
+		var authored := TerrainSmoothModifier.new()
+		authored.space = choice
+		field.add_child(authored)
+		t.check_eq(authored.space, choice, "an explicit choice always wins")
+
+func test_loaded_field_keeps_implicit_group_scope() -> void:
+	var field := make_field()
+	var smooth := TerrainSmoothModifier.new()
+	field.add_child(smooth)
+	smooth.owner = field
+	var packed := PackedScene.new()
+	t.check_eq(packed.pack(field), OK, "pack a legacy field with no space override")
+	field.free()
+	var restored := packed.instantiate()
+	build(make_generator(), [restored])
+	t.check_eq(restored.get_child(0).space, TerrainTypes.Space.GROUP, "omitted Group survives loading")
+
+func test_saved_modifier_preset_keeps_group_when_inserted_under_a_field() -> void:
+	var preset := PackedScene.new()
+	var smooth := TerrainSmoothModifier.new()
+	t.check_eq(preset.pack(smooth), OK, "pack a standalone modifier")
+	smooth.free()
+	var field := make_field()
+	build(make_generator(), [field])
+	var restored := preset.instantiate()
+	field.add_child(restored)
+	t.check_eq(restored.space, TerrainTypes.Space.GROUP, "preserve a preset's authored scope")
 
 func test_local_modifier_vs_group_modifier() -> void:
 	var base := _global(20.0)
@@ -108,6 +161,7 @@ func test_group_space_inside_group_reads_the_group_composite() -> void:
 	var clamp_mod := TerrainClampModifier.new()
 	clamp_mod.use_min = false
 	clamp_mod.max_height = 1.0
+	clamp_mod.space = TerrainTypes.Space.GROUP
 	field.add_child(clamp_mod)  # Group space: clamps the GROUP composite (0..3), not the terrain
 	group.add_child(field)
 	var gen := build(make_generator(), [outer, group])

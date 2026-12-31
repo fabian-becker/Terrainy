@@ -61,3 +61,44 @@ func test_shader_compiles_with_contract_uniforms() -> void:
 		names.append(u["name"])
 	for required in ["terrainy_weight_planes", "terrainy_modulation_planes", "terrainy_layer_count", "terrainy_terrain_origin", "terrainy_terrain_size"]:
 		t.check(names.has(required), "uniform %s present" % required)
+
+## The shader indexes the layer texture arrays through `layer_texture_index[i]`, whose uniform default
+## is zero. Uploading nothing therefore made every layer sample slice 0, which is only invisible while
+## no layer has a texture (the tint is used) - with textures it means "all layers show layer 0's
+## texture", i.e. a solid white terrain as soon as layer 0 has none.
+func test_layer_texture_index_points_at_each_layer() -> void:
+	var no_texture := TerrainyTextureLayer.new()
+	no_texture.layer_name = "First"
+	var textured := TerrainyTextureLayer.new()
+	textured.layer_name = "Second"
+	textured.albedo_texture = ImageTexture.create_from_image(
+		Image.create(4, 4, false, Image.FORMAT_RGBA8))
+	var third := TerrainyTextureLayer.new()
+	third.layer_name = "Third"
+	third.albedo_texture = ImageTexture.create_from_image(
+		Image.create(4, 4, false, Image.FORMAT_RGBA8))
+	var gen := build(make_generator(64, 64.0, func(g: TerrainGenerator):
+		g.texture_layers = [no_texture, textured, third]))
+	var mat = gen.get_chunk_manager().chunks.values()[0].mesh_instance.material_override
+	var index = mat.get_shader_parameter("layer_texture_index")
+	t.check(index is PackedInt32Array, "layer_texture_index is uploaded (%s)" % str(index))
+	var idx: PackedInt32Array = index
+	t.check_eq(idx.size(), 32, "sized like the shader's fixed array")
+	t.check_eq(idx[0], 0, "layer 0 -> slice 0")
+	t.check_eq(idx[1], 1, "layer 1 -> slice 1")
+	t.check_eq(idx[2], 2, "layer 2 -> slice 2")
+
+## A planes dictionary without a revision used to look "already bound" (its `-1` equals the builder's
+## initial `_planes_revision`), so nothing was written to the material and the coarse preview surface
+## stayed grey until the next commit stamped a revision. The first bind has to happen regardless.
+func test_planes_without_a_revision_are_still_bound() -> void:
+	var builder := MaterialBuilder.new()
+	var material := ShaderMaterial.new()
+	material.shader = Shader.new()
+	material.shader.code = "shader_type spatial;\nuniform sampler2DArray terrainy_weight_planes;\nuniform int terrainy_layer_count;\nuniform vec2 terrainy_terrain_origin;\nuniform vec2 terrainy_terrain_size;\nvoid fragment() { ALBEDO = vec3(1.0); }"
+	var image := Image.create(4, 4, false, Image.FORMAT_R8)
+	var planes := {"claims": [image], "modulation": [], "has_claims": true, "has_modulation": false}
+	builder._bind_planes(material, 1, planes, Rect2(0, 0, 64, 64))
+	t.check(material.get_shader_parameter("terrainy_weight_planes") is Texture2DArray,
+		"weight planes bound without a revision stamp")
+	t.check_eq(material.get_shader_parameter("terrainy_layer_count"), 1, "layer count written")

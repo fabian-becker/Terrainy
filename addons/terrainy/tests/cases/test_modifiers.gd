@@ -118,6 +118,47 @@ func test_flatten_target_world_y_matches_composed_target() -> void:
 	f.add_child(owned)
 	t.check_almost_eq(owned.resolve_target_world_y(), 3.0, "owner level (2) + offset (1)", 1e-4)
 
+## A flatten's footprint lives in the node's own frame (`ModifierSnapshot._flatten_rows` maps every
+## sample through the inverse node transform): turning the node turns the footprint, the falloff
+## with it, and the influence bounds - the dirty rect of an edit - are the turned rectangle's AABB.
+## Broken shape: an axis-aligned footprint whatever the rotation (a pad could not be lined up with
+## a road), or bounds that stay the unturned rectangle (the turned ends would never be recomposed).
+func test_flatten_footprint_follows_the_node_rotation() -> void:
+	var flatten := TerrainFlattenModifier.new()
+	flatten.footprint_shape = TerrainTypes.RegionShape.RECTANGLE
+	flatten.footprint_size = Vector2(4, 24)
+	flatten.falloff = null
+	flatten.position = Vector3(0, 12, 0)
+	var gen := build(make_generator(), [flatten])
+	t.check_almost_eq(h_at(gen, 0, 8), 12.0, "unturned: level along its long Z axis")
+	t.check_almost_eq(h_at(gen, 6, 6), 0.0, "and not on the diagonal")
+	t.check(flatten.get_influence_bounds().is_equal_approx(Rect2(-2, -12, 4, 24)), "unturned bounds are the rectangle")
+	# A turn about +Y by 45 deg sends local +Z to world (sin45, 0, cos45): the (+x, +z) diagonal.
+	flatten.rotation.y = deg_to_rad(45.0)
+	gen.rebuild_now()
+	t.check_almost_eq(h_at(gen, 6, 6), 12.0, "turned 45 deg: level along the (+x, +z) diagonal")
+	t.check_almost_eq(h_at(gen, -8, -8), 12.0, "on both sides of the node")
+	t.check_almost_eq(h_at(gen, 6, -6), 0.0, "the 4 m short axis does not reach the other diagonal")
+	t.check_almost_eq(h_at(gen, 0, 8), 0.0, "and the unturned footprint has been given back")
+	var reach := 12.0 * sin(PI / 4.0) + 2.0 * cos(PI / 4.0)
+	t.check(flatten.get_influence_bounds().is_equal_approx(Rect2(-reach, -reach, 2.0 * reach, 2.0 * reach)),
+		"the bounds are the turned rectangle's AABB (%s)" % flatten.get_influence_bounds())
+	# The falloff is measured in the same frame: half way out along the turned length it is half way up.
+	flatten.falloff = Curve.new()
+	flatten.falloff.add_point(Vector2(0, 0), 0, 0, Curve.TANGENT_LINEAR, Curve.TANGENT_LINEAR)
+	flatten.falloff.add_point(Vector2(1, 1), 0, 0, Curve.TANGENT_LINEAR, Curve.TANGENT_LINEAR)
+	flatten.footprint_size = Vector2(200, 24)
+	gen.rebuild_now()
+	var half_way := 6.0 * sin(PI / 4.0)
+	t.check_almost_eq(h_at(gen, half_way, half_way), 6.0, "a linear falloff along the turned axis", 0.1)
+	# Moving the node carries the turned footprint along.
+	flatten.footprint_size = Vector2(4, 24)
+	flatten.falloff = null
+	flatten.position = Vector3(10, 12, -4)
+	gen.rebuild_now()
+	t.check_almost_eq(h_at(gen, 16, 2), 12.0, "moved: the diagonal starts at the new centre")
+	t.check_almost_eq(h_at(gen, 6, 6), 0.0, "and the old place is released")
+
 ## Group composites and additive fields' own maps hold deltas over the enclosing composite, but
 ## a flatten's target height is an absolute world height (the plane its gizmo draws). The
 ## composer must rebase the target by the composite under the modifier, or the terrain lands a
@@ -139,7 +180,7 @@ func test_flatten_in_delta_group_targets_world_height() -> void:
 ## The rebase samples the composite under the modifier, not just base_height.
 func test_flatten_in_delta_group_reads_the_enclosing_composite() -> void:
 	var hill := TerrainFieldNode.new()
-	hill.domain_kind = TerrainTypes.DomainKind.GLOBAL
+	hill.domain_kind = TerrainTypes.DomainKind.WHOLE_TERRAIN
 	hill.profile_height = 10.0
 	var group := TerrainFieldGroup.new()
 	var flatten := TerrainFlattenModifier.new()

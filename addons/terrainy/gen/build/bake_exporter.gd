@@ -13,20 +13,21 @@ static func export_terrain(generator: Node3D, chunks: Array, material: Material)
 	root.name = "%sBaked" % generator.name
 	root.transform = generator.transform
 	for chunk in chunks:
-		if chunk.mesh_instance == null or chunk.mesh_instance.mesh == null:
+		if chunk.mesh_instance == null:
 			continue
 		var node := Node3D.new()
 		node.name = chunk.root.name
 		node.transform = chunk.root.transform
 		root.add_child(node)
 		node.owner = root
-		var mesh := MeshInstance3D.new()
-		mesh.name = "Mesh"
-		mesh.mesh = chunk.mesh_instance.mesh.duplicate()
-		mesh.material_override = baked_material
-		mesh.cast_shadow = chunk.mesh_instance.cast_shadow
-		node.add_child(mesh)
-		mesh.owner = root
+		if chunk.mesh_instance.mesh != null:
+			var mesh := MeshInstance3D.new()
+			mesh.name = "Mesh"
+			mesh.mesh = chunk.mesh_instance.mesh.duplicate()
+			mesh.material_override = baked_material
+			mesh.cast_shadow = chunk.mesh_instance.cast_shadow
+			node.add_child(mesh)
+			mesh.owner = root
 		if chunk.collision_shape and chunk.collision_shape.shape:
 			var body := StaticBody3D.new()
 			body.name = "Collision"

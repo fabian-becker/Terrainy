@@ -44,7 +44,15 @@ static func make_snapshot(final_image: Image, hole_map, grid_rect: Rect2i, rebui
 
 ## Main-thread half: one MESH job for [param chunk]. [param step] is the fitted render LOD step
 ## (>= 1). [param skirt] is accepted for the LOD track and currently ignored (`edges = 0`).
-static func build(snapshot: Dictionary, chunk, step: int = 1, skirt: Dictionary = {}) -> Dictionary:
+## [param collision] false builds the job without any collision data: a chunk outside the physics
+## range only needs its heightmap, and the heightfield array / triangle soup is the expensive part of
+## the worker side (it is what makes a first build of 1024 chunks spend ~10 s off the main thread).
+## The shape is built from the heightmap the moment the chunk enters the range.
+## [param defer_hole_collision] true skips the triangle soup *if the chunk turns out holed*: the
+## applier keeps the chunk's previous collider and rebuilds it once edits settle (see
+## `ChunkApplier.hole_collision_settle_ms()`). A hole-free chunk still gets its heightfield.
+static func build(snapshot: Dictionary, chunk, step: int = 1, skirt: Dictionary = {},
+		collision: bool = true, defer_hole_collision: bool = false) -> Dictionary:
 	return {
 		"kind": JobKind.MESH,
 		"key": chunk.key,
@@ -58,7 +66,8 @@ static func build(snapshot: Dictionary, chunk, step: int = 1, skirt: Dictionary 
 		"skirt": skirt,
 		"size": chunk.world_bounds.size,
 		"lod_level": chunk.lod_level,
-		"collision": true,
+		"collision": collision,
+		"defer_hole_collision": defer_hole_collision,
 		"collision_budget": int(snapshot.get("collision_budget", 0)),
 	}
 
@@ -118,7 +127,7 @@ static func run(job: Dictionary) -> Dictionary:
 			normal_source = final_image.get_region(grown)
 			normal_offset = grown.position - rect.position
 
-	var mesh := MeshGen.generate_surface_arrays(
+	var mesh: Array = MeshGen.generate_surface_arrays(
 		mesh_heightmap, job["size"], mesh_holes, true,
 		normal_source, step,
 		normal_offset
@@ -128,7 +137,9 @@ static func run(job: Dictionary) -> Dictionary:
 	# holes), so build that soup here while the heightmap is hot in cache, off the main thread.
 	var collision_faces := PackedVector3Array()
 	var collision_wanted: bool = job.get("collision", false)
-	if collision_wanted and has_holes:
+	# While an edit is in progress the soup is built once, after it settles, not for every step.
+	var hole_collision_deferred: bool = collision_wanted and has_holes and bool(job.get("defer_hole_collision", false))
+	if collision_wanted and has_holes and not hole_collision_deferred:
 		collision_faces = CollisionBuilder.build_faces(
 			heightmap,
 			job["size"],
@@ -156,6 +167,7 @@ static func run(job: Dictionary) -> Dictionary:
 		"revision": job.get("revision", 0),
 		"arrays": mesh,
 		"collision_faces": collision_faces,
+		"hole_collision_deferred": hole_collision_deferred,
 		"collision_heights": collision_heights,
 		"heightmap": heightmap,
 		"hole_mask": hole_image,

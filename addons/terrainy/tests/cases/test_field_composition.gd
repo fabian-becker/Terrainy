@@ -49,7 +49,7 @@ func test_shapes_and_rotation() -> void:
 
 func test_global_domain_covers_everything() -> void:
 	var f := TerrainFieldNode.new()
-	f.domain_kind = TerrainTypes.DomainKind.GLOBAL
+	f.domain_kind = TerrainTypes.DomainKind.WHOLE_TERRAIN
 	f.profile_height = 2.5
 	var gen := build(make_generator(), [f])
 	t.check_almost_eq(h_at(gen, -31, -31), 2.5, "corner")
@@ -57,7 +57,7 @@ func test_global_domain_covers_everything() -> void:
 
 func test_blend_modes_in_scene_order() -> void:
 	var base := TerrainFieldNode.new()
-	base.domain_kind = TerrainTypes.DomainKind.GLOBAL
+	base.domain_kind = TerrainTypes.DomainKind.WHOLE_TERRAIN
 	base.profile_height = 4.0
 	var cap := make_field(2.0, Vector2(30, 30))
 	cap.domain_falloff = null
@@ -130,7 +130,7 @@ func test_blend_modes_classify_as_delta_or_target() -> void:
 
 func test_relief_adds_deterministic_noise() -> void:
 	var f := TerrainFieldNode.new()
-	f.domain_kind = TerrainTypes.DomainKind.GLOBAL
+	f.domain_kind = TerrainTypes.DomainKind.WHOLE_TERRAIN
 	f.profile_height = 0.0
 	var r := TerrainReliefSource.new()
 	r.weight = 5.0

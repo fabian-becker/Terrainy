@@ -7,7 +7,80 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed: a lighter Terrainy
+
+- **Fewer Draw tools**: *Draw…* has 11 instead of 16. **Flatten** now places the level rectangle that
+  *Pad* did, and *Pad* is gone. *Terrace*, *Clamp*, *Remap* and *Heightmap* have no Draw tool any more; their nodes
+  are unchanged and are added with Godot's *Add Child Node* dialog.
+- **The Nodes and presets dock is gone.** *More…* adds a group or one of the project's own presets; presets
+  are saved from the scene-tree context menu, which also shows the whole terrain again after isolating.
+- **A short generator Inspector**: 12 rows instead of about 54. **Quality** (Low / Balanced / High) sets the LOD
+  and texture limits; **Show Advanced** adds 13 more. An advanced setting that is not at its default stays visible.
+  Threads, budgets, LOD tuning, skirts and debug switches are script-only and no longer saved in scenes.
+- **Removed: the clipmap renderer** with its progressive preview and coarse startup floor (`renderer_mode`,
+  `clipmap_*`, `progressive_build`, `preview_divisor`, `has_preview_floor()`, `bake_surface_mesh()`). It was off by
+  default. Terrains close to 4096 cells now stall for seconds while their chunk meshes upload; stay near 2048.
+- **Removed: GPU composition and GPU field evaluation** (`use_gpu_composition`, `use_gpu_feature_evaluation`). They
+  never ran for noisy or path fields, nor for threaded builds. GPU painting stays: it is up to 127× faster.
+- **Removed: the span profiler** (`profile_rebuilds`, `profile_*()`, `trace_phases`). `get_diagnostics()` still has
+  the phase times and counters of the last rebuild.
+- **`TerrainGenerator` is split up**: settings, committed state, commit step, stroke patching, scatter tracking and
+  queries have files of their own. Its methods are unchanged, except that `final_min()` / `final_max()` are gone
+  (`get_final_map().min_max()`) and `request_rebuild()` is public.
+
 ### Added
+
+- **One Draw menu, sorted by category**: *Draw…* now lists every tool under a labelled separator: Landform
+  (Hill, Mountain, Island), Path (Road, River, Canyon), Sculpt (Smooth, Flatten, Terrace, Clamp, Remap) and
+  Cut/Place (Hole, Scatter, Heightmap), each with a tooltip. *More…* keeps the two docks, *Rebuild Terrain*
+  and the plain Region/Corridor fields under *Advanced*. Shift+1..6 are unchanged.
+- **Drawn nodes go into their place in the stack** instead of to the end of it: landforms, then Sculpt
+  modifiers, then paths, then Flatten pads, then holes and scatter. A hill or a Smooth drawn after a road no
+  longer changes the road, and a pad stays flat under a road drawn later. The hint line names the sibling the
+  node goes in front of (*placed below Road*); nodes already in the scene never move.
+- **Grab pads and modifiers in the viewport**: a Flatten pad, a masked Smooth/Terrace/Clamp/Remap, a Hole
+  and a single-mask Scatter patch can now be pointed at, clicked and dragged like a landform. Ctrl+wheel
+  sizes the area; Shift+wheel changes a pad's height, a Smooth's strength, a Terrace's step, a Clamp's
+  ceiling or a Remap's relief. The selected node keeps drag and wheel under the modifiers lying on it.
+- **Pad tool for building pads**: *Draw… → Pad* places a level rectangle (a Flatten node) at the height you
+  start on, with an embankment down to the ground. The drag sets its length and direction, Ctrl holds the
+  direction to 15° steps, Shift+wheel changes the width; a click places a 12 × 8 m pad or repeats the last one
+  dragged. A pad or Flatten now shows *Height*, *Width*, *Length* (or *Radius*) and *Edge softness* in the
+  Inspector, with its own settings under *Advanced*.
+- **Roughen tool and `TerrainNoiseModifier`**: *Draw… → Roughen* adds rocky relief to the terrain inside a
+  dragged area. The new modifier adds a stack of relief layers (the ones a field uses, presets included)
+  inside its mask; the noise is anchored to the node, so it moves with it. It is edited with the Noise stack
+  in the Inspector and grabbed like the other masked modifiers (Shift+wheel: roughness).
+- **Create Terrain on a base**: *Terrainy → Create Terrain with Base* starts a terrain on Flat, Gentle, Rolling
+  or Rocky ground or on a heightmap image. The base is one whole-terrain node named *Base* under the generator
+  (one undo step with it), selected so its Noise stack is in the Inspector; everything drawn later goes above
+  it. A plain *Create Terrain* is still one click and flat.
+- **Routes on the terrain**: a selected Road, River or other corridor has a handle on every route point that
+  slides along the terrain; Ctrl+click on the route adds a point, Ctrl+Shift+click removes one. When the
+  terrain moves under a road or river after it was laid, the node gets a scene-tree warning and an orange
+  outline; *Drape Route on Terrain* (context menu, Inspector button) lays it on the new ground, *Keep Route as
+  Laid* accepts it. Nothing is re-draped automatically, and grades or points you set yourself are never flagged.
+  `TerrainGenerator.get_height_below(node, pos)` / `get_heights_below()` return the terrain without a node and
+  everything above it in the stack.
+- **Field presets**: Hill, Mountain, Canyon, River, Road and Island ship as built-ins in
+  `addons/terrainy/presets/fields/` (regenerated by `presets/build_field_presets.gd`; each one builds on a flat
+  terrain without a scene-tree warning and has the shape its tooltip describes, `tests/cases/test_presets.gd`).
+  The gallery dock's *My configurations* list is now **Presets**, in a *Built-in* and a *This project* section,
+  with *Insert* (one undo step, an editable local copy), *Save selected…* and *Delete* (project presets only).
+  Saving asks for a name in the same dialog as relief presets, refuses built-in names, warns before replacing,
+  and writes to `res://terrainy_presets/fields/`; the scene-tree item is now *Save as Terrainy Preset…*.
+  Configurations already in `res://terrainy_configs/` stay listed under *This project*.
+  `TerrainyPresets.instantiate_node()` / `save_node()` are the code path; `GalleryDock.save_config()` and
+  `CONFIG_DIR` are gone.
+- **Relief presets**: Gentle, Rocky and Dunes ship in `addons/terrainy/presets/relief/`. A field's inspector
+  has an *Add relief preset* menu that adds a copy as one undo step, and every relief layer has *Save as
+  preset…*, which writes a copy to `res://terrainy_presets/relief/` for the whole project. `TerrainyPresets`
+  lists, loads and saves presets; `TerrainReliefSource.from_preset(name)` is the code path. Using a preset
+  always hands out a copy, so presets and terrains never change each other.
+- **Scene-tree configuration warnings for every setup that silently does nothing**: a corridor without a `Path3D` route (or with a one-point curve, or a `domain_path` that is not a Path3D), a composable node outside any `TerrainGenerator` or parented under a modifier/hole, a field with zero strength or with zero `profile_height` and no active relief, a heightmap without a loadable source, a Group-space modifier directly under a field (it modifies the whole enclosing composite, not that field — the warning points at Local space), a clamp with both sides off, a remap with an empty input range, an empty or Independent group, a scatter node without a mesh or with inverted slope/elevation filters, a paint layer that is not a direct child of the generator or whose texture index is outside the palette, masks that name a missing Path3D, texture or paint layer, a nested generator and an empty height range. The checks are static (no rebuild) and refresh on edit; the demo scene carries none (`tests/cases/test_configuration_warnings.gd`, `test_demo.gd`)
+- **Gallery modifiers added under a field start in Local space**, so a Smooth/Terrace/… dropped onto a mountain shapes that mountain as the scene tree suggests; the node default (Group) is unchanged, so existing scenes compose exactly as before
+
+- **A coarse startup floor and a readiness API, so a body spawned with the scene does not fall out of the world**: chunk colliders only exist after the compose commits (12.4 s of an 18.6 s first build at 4096 cells), so a `CharacterBody3D` dropped in at scene start had nothing under it for ~17 s. `TerrainGenerator` now turns the progressive preview map into one `HeightMapShape3D` per 4×4-chunk block on a dedicated `PreviewCollision` body as soon as the preview exists (~2 s into the build), and drops each block the moment every chunk under it has applied its own shape - a floor that never overlaps the exact ground and never leaves a gap while the commit's chunks arrive over 26 applied frames. New `signal terrain_ready` and `func is_ready()` (plus `TerrainyAPI.is_ready(terrain)` and `TerrainyAPI.signals.terrain_ready`) tell gameplay when the collision is the composed ground: once after the first build, and again after a rebuild that changed the chunk layout (a resize), while same-layout rebuilds leave it true. `has_preview_floor()` / `preview_floor_shape_count()` expose the coarse floor for tools and probes. Documented in `docs/terrainy2/api.md` ("Readiness") and covered by `tests/cases/test_regression_terrain_ready.gd`
 
 - **Terrainy 2 (`addons/terrainy`, 2.0.0-dev)**: rework per `docs/terrainy2-design.md`, no shared code with 0.x and no colliding class names. This release replaces Terrainy 0.x in `addons/terrainy`; see the migration table in `docs/terrainy2/coexistence.md`. One generic `TerrainFieldNode` (Region / Corridor / Global domain × profile curve × relief stack × blend) replaces the hardcoded landform nodes; `TerrainHeightmapNode`, `TerrainFieldGroup`, five `Terrain*Modifier` nodes, `TerrainHoleNode` (opt-in `punches_navigation`), `TerrainScatterNode` (MultiMesh per chunk); masks are data resources (region, texture, path, slope, elevation, paint). Hierarchy-aware composition with `space` Local / Group / Global. Paint stack (`TerrainPaintLayer`: height delta / absolute / smooth / texture / mask) with an editor brush tool, per-stroke undo and a single atomic `.tpaint` bundle per scene. Stage-6 per-layer R8 weight planes drive the auto material and a documented custom-material contract. Static `TerrainyAPI` (height / normal / hole / paint / texture blend / fields queries, region sampling, settle, signal hub). Worker-thread composition with signature caching and budgeted per-chunk application; collision always maintained; per-chunk debounced navigation. GPU field / blend / paint kernels with CPU twins and a parity suite. No water. User docs in `docs/terrainy2/`, demo scene, own headless test suite in CI
 
@@ -24,6 +97,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Performance
 
+- **Dragging a hole (or anything over a hole) no longer hitches the editor**: a holed chunk's triangle
+  collider costs ~48 ms on a worker plus ~33 ms of main-thread `set_faces()` per 128-cell chunk, and it was
+  rebuilt on every step of a drag. New `collision_settle_ms` (*Advanced → Pipeline*, default `-1` = 300 ms in
+  the editor, immediate in a game) keeps the chunk's previous collider while edits go on and rebuilds it once
+  they settle, through the budgeted collision refresh; `rebuild_now()` never leaves one waiting and the
+  generator reports `is_rebuilding()` until it is built. An 8-step hole drag over four chunks at 512 cells:
+  worst frame 105 -> 6.9 ms, generator main-thread time 1653 -> 349 ms (`tests/cases/test_collision_settle.gd`).
+- **Chunk meshes build 2.6-4x faster** (3.3 -> 0.8 us per vertex): the per-vertex normal and tangent math is
+  inlined instead of three helper calls, and the UV and index arrays are built once per chunk size and copied.
+  The arrays are byte-identical. A full 1024-cell rebuild drops from 4.2 s to 1.5 s single-threaded and from
+  0.82 s to about 0.35 s threaded; holed-chunk collision soups go through the same builder.
+- **A whole-terrain field reads its curves once per band, not once per sample**: `FieldSnapshot.evaluate_band` read the falloff curve, `weight = falloff * strength`, the profile curve and `profile_height` for every sample, although `e` is 1.0 at *every* sample of a `WHOLE_TERRAIN` domain — and it filled an `e` buffer of one float per sample (64 MB at 4096 cells) only to read the same constant back. Those four values are now band constants in a specialised body (`_evaluate_band_uniform_e`), the buffer is gone, and everything that does vary per sample (the world coordinate, the inverse transform, the relief layers' noise lookups and both stores into the height and weight maps) is computed in the same order with the same operations, so the composed map is bit-identical: SHA-256 of the composed map, the painted map and the final image over 256 / 512 / 1024 cells × 1 / 8 compose threads, 6 of 6 configurations unchanged, 0 differing samples. `test_eval_core::test_whole_terrain_field_matches_the_general_body` pins the specialised body against a reference copy of the general one (non-constant falloff and profile, a mirrored and a multiplying relief layer, a band split, a zero strength), and fails if the hoisted falloff read is wrong. Measured on the demo's 16.8 M px `RollingHills` field (4096 cells): **3.04 → 1.69 µs/sample single-threaded, 7444 → 4944 ms over the 8 compose bands**. First build at 4096 cells, headless: compose prefetch **8390 → 5172 ms (-38 %)**, compose 13169 → 9487 ms, and the last chunk collider appears at **20.5 → 16.1 s**; windowed (GPU field kernels armed, which serve 4 of the 9 fields — not this one, it has noise): prefetch **7541 → 5229 ms**, colliders 21.0 → 17.7 s
 - **Large terrains generate without freezing the frame**: the per-chunk work left the main thread. Chunk composition slices, mesh array generation (positions/normals/tangents/uvs/indices), the collision triangle soup, per-chunk height bounds, navigation geometry and the per-chunk dirty hashes now run as `WorkerThreadPool` group tasks (`gen/build/chunk_jobs.gd` holds the job/result schema, `gen/build/chunk_pipeline.gd` runs and publishes them), and `gen/build/chunk_applier.gd` commits one budget unit at a time, re-checking the deadline before every commit. Measured longest single main-thread frame, 256/512/1024/2048 cells/side: **7.99 / 63.9 / 61.5 / 264.4 ms → 4.53 / 9.24 / 10.18 / 10.09 ms**, i.e. every size inside a 16 ms frame with margin (before: a 2153 ms navigation-geometry frame and a 244 ms full-grid `HMap.min_max()` scan at 1024/2048 cells). Full before/after tables plus the flythrough, soak and edge-case sections: `benchmarks/RESULTS.md`; the change list with every new export: `benchmarks/OPTIMIZATION.md`
 - **One frame budget for the whole rebuild**: new `gen/build/chunk_scheduler.gd` owns a 7-class priority queue and the shared per-frame accountant (`can_spend()` / `spend()` plus a starvation guard). The compose commit, job assembly, pool dispatch, mesh commits, collision commits and the `all_applied` tail all charge the same accountant, so a stage that overran leaves the next one no window instead of starting with a fresh `chunk_apply_budget_ms`. The compose commit charges itself (`TerrainGenerator._process()` → `ChunkApplier.charge_frame()`), which removed a 17.2 ms commit frame at 2048 cells, and a single-job batch inside a budgeted frame is forced onto the pool (`force_pool`) instead of being built inline (~15 ms per 129×129 chunk)
 - **LOD, chunk streaming and skirts**: new `gen/build/lod_controller.gd` (scale-invariant level selection, `lod_hysteresis` 0.15, skirt edge mask) and `gen/build/seam_builder.gd` (skirt wall as mesh surface 1, emitted only where a neighbouring chunk samples the shared edge at a different level), with residency in `chunk_manager.gd`: chunks outside `view_distance` release mesh, collision shape, navigation mesh and scatter instances and rebuild from the current composition on re-entry. The windowed flythrough holds 60 FPS at both sizes the report covers: 111.1 FPS average at 1024 cells, and 112.8 FPS average / p99 14.76 ms / 99.3 % of frames inside 16.7 ms at 2048 cells
@@ -31,6 +116,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The generator inspector shows the everyday settings (Terrain, Texturing, Collision, Navigation,
+  Painting) first and moves the tuning knobs (Pipeline, Renderer, LOD, Streaming, Debug, height clamp)
+  into a collapsed **Advanced** group. `terrain_resolution` is read-only while it is derived from
+  `cell_size`. Display only: property names and saved scenes are unchanged.
+- **Root README rewritten for Terrainy 2** (it still described the 0.x `TerrainComposer` / landform nodes): installation, a five-minute first terrain, the composition model with the `space` pitfall, the node suite, the settings worth touching, gameplay queries and the documentation map
 - **Terrain sizing is scale invariant**: quality is now expressed in meters per cell (`cell_size`), and `terrain_resolution` is derived from it (`terrain_size / cell_size`). Growing `terrain_size` keeps the cell size (`preserve_cell_size`, default on) instead of silently stretching the grid, so a 4 km terrain gets 4096 cells at 1 m rather than 256 cells at 16 m; the chunk count grows, the per-chunk cost does not. Setting `terrain_resolution` directly still works and writes `cell_size` back, and `preserve_cell_size = false` restores the 0.x fixed-cell-count behaviour. `MAX_RESOLUTION` (4096 cells) is now reported when a requested cell size cannot be represented instead of being clamped silently
 - **LOD switch distances are derived instead of fixed**: `lod_auto` (default on) computes the distance where one cell covers `lod_pixel_error` pixels of the viewport from `cell_size`, the camera FOV and the viewport height, for `lod_levels` levels. The old fixed 384/768/1536 m distances meant every chunk of a large terrain was immediately pushed to the coarsest level (32-128 m triangles); chunk distances are also measured to the nearest point of the chunk rect instead of its centre, so a chunk no longer coarsens while the camera is still inside it. `lod_distances` remains as an explicit override (`lod_auto = false`)
 - **Paths follow a `Path3D` child's curve**: `RoadNode`/`RiverNode` no longer expose a `curve` property. Add a `Path3D` child and edit its curve in the viewport (the standard Godot workflow); the bake uses the child's transform
@@ -39,6 +129,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Drawn landforms were identical clones**: every Hill, Mountain, Island or Canyon repeated its preset's noise exactly. Each shape drawn with *Draw…* now gets its own noise seed, picked once per shape so the live preview and the placed node match. Presets and existing scenes are unchanged; *Reroll* in the Noise stack still picks another
+- **A `TerrainGenerator` nested under another one was composed twice**: the outer generator's plan scan treated it as a transparent folder and blended the inner generator's fields into its own terrain as well. The scan now skips nested generators
 - **Freeing a generator mid-rebuild no longer segfaults at exit**: `TerrainGenerator._exit_tree()` cancels the compose task, makes the applier inert (`ChunkApplier.shutdown()`) and waits for every worker group — mesh, collision, navigation and abandoned — before any chunk data or node can be freed. The baseline reproduced a hard exit 139 when a scene was reloaded while a rebuild was in flight (`benchmarks/terrain_edge_cases.gd --case=reload_midflight`); it now exits 0, and the 5-minute 2048-cell soak drains cleanly after four forced regenerations
 - **Chunk borders no longer show a shading seam**: the mesh generator took one-sided height differences at every chunk edge, so the same world position got a different normal depending on which chunk drew it (and LOD meshes computed normals from the reduced heightmap, so the lighting popped when a chunk changed level). Each chunk mesh is now built with the surrounding one-sample border as its normal source (`MeshGen.generate_surface_arrays(normal_source, normal_stride, normal_offset)`), so the central difference reaches into the neighbour's samples: neighbouring chunks and chunks at different LOD levels agree exactly at their shared samples, and the slope always spans one full-resolution sample so a coarse LOD shades like the fine mesh. Covered by `tests/cases/test_mesh_seams.gd`
 - **Navigation baking aborted on large terrains**: the per-chunk bake used the `NavigationMesh` defaults (0.25 m cells) regardless of how big the chunk was, so a chunk of a large terrain needed tens of millions of rasterization cells for one tile and Godot aborted the bake ("Source geometry is suspiciously big for the current Cell Size and Cell Height", 0 polys) above 30 M voxels. The builder now fits the rasterization to the chunk (`NavigationBuilder.scaled_cell_size`), keeping every tile under 1 M cells (roughly a second per tile at any scale), snaps `border_size` to whole cells (Godot warns about the precision loss otherwise) and keeps `edge_max_error` proportional to the cell size, which also removes the "more than 2 edges tried to occupy the same rasterization space" warnings that coarse bakes emitted. A tile that still exceeds 25 M cells reports a Terrainy error naming the chunk instead of letting the engine abort mid-queue

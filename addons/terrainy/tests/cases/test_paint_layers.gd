@@ -50,7 +50,7 @@ func test_flatten_brush_targets_height() -> void:
 
 func test_absolute_layer_pins_height() -> void:
 	var base := TerrainFieldNode.new()
-	base.domain_kind = TerrainTypes.DomainKind.GLOBAL
+	base.domain_kind = TerrainTypes.DomainKind.WHOLE_TERRAIN
 	base.profile_height = 8.0
 	var pair := _gen_with_layer(TerrainPaintLayer.PaintKind.HEIGHT_ABSOLUTE, [base])
 	var gen: TerrainGenerator = pair[0]
@@ -119,6 +119,25 @@ func test_stamper_rect_and_content_rect() -> void:
 	t.check(rect.encloses(computed), "content rect inside the stroke rect")
 	var w := layer.get_content_world_rect()
 	t.check(w.has_point(Vector2(10, 10)), "world content rect covers the stroke")
+
+func test_first_stroke_after_kind_change_discards_cached_pixels() -> void:
+	var pair := _gen_with_layer(TerrainPaintLayer.PaintKind.MASK)
+	var gen: TerrainGenerator = pair[0]
+	var layer: TerrainPaintLayer = pair[1]
+	gen.paint_stamps(layer, [stamp(BrushStamp.StrokeOp.MASK, Vector3.ZERO, 6.0, 1.0)])
+	t.check(layer.sample_world(Vector2.ZERO) > 0.0, "primed the mask cache")
+	layer.kind = TerrainPaintLayer.PaintKind.HEIGHT_DELTA
+	gen.paint_stamps(layer, [stamp(BrushStamp.StrokeOp.RAISE, Vector3(16, 0, 0), 4.0, 2.0)])
+	t.check_almost_eq(layer.sample_world(Vector2.ZERO), 0.0, "old mask pixels are gone")
+	t.check(layer.sample_world(Vector2(16, 0)) > 0.0, "new stroke is readable")
+
+func test_absolute_content_rect_ignores_heights_without_coverage() -> void:
+	var image := Image.create(4, 4, false, Image.FORMAT_RGF)
+	image.set_pixel(0, 0, Color(8.0, 0.0, 0.0))
+	image.set_pixel(2, 1, Color(0.0, 0.5, 0.0))
+	image.set_pixel(3, 3, Color(-4.0, 0.0, 0.0))
+	t.check_eq(TerrainPaintLayer.compute_content_rect(image), Rect2i(2, 1, 1, 1),
+		"coverage alone defines both axes of the painted area")
 
 func test_undo_round_trip_via_rect_copy() -> void:
 	var pair := _gen_with_layer(TerrainPaintLayer.PaintKind.HEIGHT_DELTA)

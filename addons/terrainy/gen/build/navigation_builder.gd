@@ -73,6 +73,19 @@ static func make_job(chunk, grid, final_map, nav_holes, template: NavigationMesh
 	var height_image: Image = heights.to_image()
 	var hole_image: Image = nav_holes.extract(grown).to_image() if nav_holes != null else null
 	var size := Vector2((grown.size.x - 1) * grid.cell, (grown.size.y - 1) * grid.cell)
+	# The source geometry does not need the terrain's resolution: Recast voxelizes at the cell size
+	# anyway, so sampling the surface at that size instead of at `grid.cell` removes the difference.
+	# A 512 m tile over 0.5 m terrain was 2 M triangles of face soup per bake, and the geometry build
+	# then cost more than the bake itself.
+	var step := maxi(int(round(mesh.cell_size / maxf(grid.cell, 0.0001))), 1)
+	if step > 1:
+		var small := CollisionBuilder.downsample_exact(height_image, step)
+		if small != height_image:
+			if hole_image != null:
+				hole_image = CollisionBuilder.downsample_exact(hole_image, step)
+			size = Vector2((small.get_width() - 1) * grid.cell * step,
+				(small.get_height() - 1) * grid.cell * step)
+			height_image = small
 	var faces := CollisionBuilder.build_faces(height_image, size, hole_image, budget if budget > 0 else DEFAULT_BUDGET, 0)
 	var geometry := NavigationMeshSourceGeometryData3D.new()
 	if faces.is_empty():

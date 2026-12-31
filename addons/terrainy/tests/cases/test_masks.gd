@@ -4,7 +4,7 @@ extends "res://addons/terrainy/tests/framework/test_case.gd"
 
 func _global(height: float) -> TerrainFieldNode:
 	var f := TerrainFieldNode.new()
-	f.domain_kind = TerrainTypes.DomainKind.GLOBAL
+	f.domain_kind = TerrainTypes.DomainKind.WHOLE_TERRAIN
 	f.profile_height = height
 	return f
 

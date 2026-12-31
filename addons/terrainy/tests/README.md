@@ -26,10 +26,19 @@ godot --headless --path . --script res://addons/terrainy/tests/verify_harness.gd
 | test_chunks_collision, test_holes, test_navigation, test_scatter, test_material, test_bake | output stage |
 | test_api | TerrainyAPI registry, queries, region sampling, settle, signals |
 | test_async_pipeline | performance contract: worker compose, budgeted apply, edits during rebuilds |
-| test_editor_tools | brush raycast / strokes / layer resolution, gallery, configuration snapshots |
-| test_demo | demo scene builds and uses every node |
+| test_editor_tools | viewport route and area drafts, handle drags, mask bounds, brush raycast / strokes / layer resolution, the Draw and More… menus |
+| test_route_tool | the height below a node, Drape, the stale-route marker, route points dragged along the terrain, added and removed |
+| test_presets | relief and field presets: built-ins, copies, project save / list / delete, legacy configurations, shapes |
+| test_inspector_layout | generator inspector groups and the read-only resolution |
+| test_collision_settle | a holed chunk keeps its collider until edits settle; rebuild_now and games never wait |
+| test_mesh_generator | per-vertex normals / tangents and the shared grid UV / index arrays |
+| test_demo | Juniper Pass landforms, road grade and river bed |
 | test_namespace | no 0.x class name collisions, no 0.x preloads, no water |
-| test_gpu_parity | CPU ↔ GPU kernels (blend, field, paint_apply, paint_control, whole pipeline) |
+| test_gpu_parity | CPU ↔ GPU paint kernel |
+
+Use the generator's public methods. A case that tests one part of the pipeline reaches it through the
+helpers in `framework/test_case.gd` (`step`, `applier_of`, `rebuild_of`, `paint_of`, `scatter_of`,
+`diagnostics_of`) or `get_state()`, never through a private member, so moving a part changes one line.
 
 ## GPU parity (tested contract, not gated in CI)
 

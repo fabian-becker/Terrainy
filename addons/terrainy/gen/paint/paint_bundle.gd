@@ -7,16 +7,27 @@ extends Resource
 ## layers of a scene, one section per generator (keyed by TerrainGenerator.paint_section).
 ##
 ## File format (little endian, Godot var serialization):
-##     "T2PB" magic, u32 version, then a zstd-compressed var-encoded Dictionary
+##     "T2PB" magic, u32 version, u32 raw size, u32 compressed size, then a zstd-compressed
+##     var-encoded Dictionary
 ##     { "version": int, "sections": { section_key: { layer_uid: layer_record } } }
 ##     layer_record = { name, kind, revision, width, height, format, data: PackedByteArray,
-##                      content_rect: Rect2i, params: Dictionary }
+##                      content_rect: Rect2i, terrain_size: float, paint_grid: int,
+##                      params: Dictionary }
+##
+## Version 2 added the record's authoring header (`terrain_size`, `paint_grid`): the footprint the
+## pixels were captured at, so a load into a differently sized generator resamples instead of
+## restoring a content rect at the wrong world scale (IX10). The extra keys are additive, but the
+## version is still bumped: a version-1 reader would silently misplace the paint, and a loud
+## "unsupported bundle" is the better failure. Version 1 files keep loading - their records simply
+## have no header (`authoring_of()` answers `known = false`).
 ##
 ## Saving is atomic: the bundle is written to `<path>.tmp` and renamed over the target, so a
 ## crash never leaves a half-written bundle or orphan layer files behind.
 
 const MAGIC := "T2PB"
-const VERSION := 1
+const VERSION := 2
+## Oldest format still read. A version-1 record has no authoring header (see the file comment).
+const MIN_VERSION := 1
 ## Upper bound for a declared uncompressed payload (1 GiB). Guards `decompress()` against a
 ## corrupt or hostile header claiming an arbitrarily large allocation.
 const MAX_RAW_BYTES := 1 << 30
@@ -35,6 +46,18 @@ func set_section(key: String, layers: Dictionary) -> void:
 
 static func record_from_layer(layer) -> Dictionary:
 	var image: Image = layer.get_data()
+	var generator = layer.get_generator() if layer.has_method("get_generator") else null
+	var authored_size: float = float(generator.terrain_size) if generator != null else 0.0
+	var params := {
+		"opacity": layer.opacity,
+		"texture_layer_index": layer.texture_layer_index,
+		"smooth_radius": layer.smooth_radius,
+	}
+	# The identity the stroke follows (IX07). A resource path is a real reference whenever the
+	# palette layer is a file; the display name is the fallback for a sub-resource.
+	if layer.texture_layer != null:
+		params["texture_layer_path"] = String(layer.texture_layer.resource_path)
+		params["texture_layer_name"] = String(layer.texture_layer.layer_name)
 	return {
 		"name": String(layer.name),
 		"kind": int(layer.kind),
@@ -44,12 +67,17 @@ static func record_from_layer(layer) -> Dictionary:
 		"format": image.get_format(),
 		"data": image.get_data(),
 		"content_rect": layer.content_rect,
-		"params": {
-			"opacity": layer.opacity,
-			"texture_layer_index": layer.texture_layer_index,
-			"smooth_radius": layer.smooth_radius,
-		},
+		"terrain_size": authored_size,
+		"paint_grid": image.get_width(),
+		"params": params,
 	}
+
+## The authoring header of a layer record. `known` is false for a record written before the header
+## existed (format 1): its `content_rect` is in paint pixels of a footprint nobody recorded.
+static func authoring_of(record: Dictionary) -> Dictionary:
+	var size := float(record.get("terrain_size", 0.0))
+	var grid := int(record.get("paint_grid", 0))
+	return {"terrain_size": size, "paint_grid": grid, "known": size > 0.0 and grid > 0}
 
 static func image_from_record(record: Dictionary) -> Image:
 	var data: PackedByteArray = record.get("data", PackedByteArray())
@@ -77,7 +105,8 @@ func to_bytes() -> PackedByteArray:
 static func from_bytes(bytes: PackedByteArray) -> TerrainPaintBundle:
 	if bytes.size() < 16 or bytes.slice(0, 4).get_string_from_ascii() != MAGIC:
 		return null
-	if bytes.decode_u32(4) != VERSION:
+	var file_version := bytes.decode_u32(4)
+	if file_version < MIN_VERSION or file_version > VERSION:
 		return null
 	var raw_size := bytes.decode_u32(8)
 	var compressed_size := bytes.decode_u32(12)
@@ -89,7 +118,11 @@ static func from_bytes(bytes: PackedByteArray) -> TerrainPaintBundle:
 	if payload.size() != raw_size:
 		return null
 	var decoded = bytes_to_var(payload)
-	if not (decoded is Dictionary) or int(decoded.get("version", -1)) != VERSION:
+	if not (decoded is Dictionary):
+		return null
+	# The payload's own version has to agree with the header, otherwise the file is corrupt and
+	# must not be merged into (or over).
+	if int(decoded.get("version", -1)) != file_version:
 		return null
 	var bundle := TerrainPaintBundle.new()
 	bundle.sections = decoded.get("sections", {})

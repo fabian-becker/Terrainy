@@ -70,17 +70,98 @@ func test_hovering_on_a_switch_distance_does_not_rebuild() -> void:
 	build(gen)
 	var camera := _camera(Vector3(0.0, 120.0, 260.0), Vector3.ZERO)
 	var chunk = gen.get_chunk_manager().chunks[Vector2i(0, 0)]
-	gen._applier.update_lod()
+	applier_of(gen).update_lod()
 	var revision_before: int = chunk.edit_revision
 	var level: int = chunk.lod_level
 	for i in 12:
 		# 0.5 m back and forth across whatever distance this chunk currently sits at.
 		camera.global_position.z = 260.0 + (0.5 if i % 2 == 0 else -0.5)
-		gen._applier.update_lod()
+		applier_of(gen).update_lod()
 	t.check_eq(chunk.lod_level, level, "level is stable over 12 jittering updates")
 	var rebuilds: int = chunk.edit_revision - revision_before
 	t.check(rebuilds <= 0, "no rebuild while the camera jitters on the boundary (%d)" % rebuilds)
 	t.check_eq(int(gen.get_diagnostics()["lod"]["flips"]), 0, "no LOD flip while parked on a boundary")
+
+# --- LOD churn: a fast camera must not rebuild the same chunk over and over -------------------
+
+## A chunk that just changed level holds it for `lod_cooldown_ms`. Without that, a camera that
+## crosses a switch distance back and forth rebuilds the same chunk on every crossing (measured:
+## 326 flips in 20 s of orbiting the demo scene).
+func test_level_change_cools_down_before_the_next_one() -> void:
+	var gen := _gen(128, 128.0, func(g: TerrainGenerator) -> void:
+		g.lod_cooldown_ms = 600)
+	build(gen)
+	var chunk = gen.get_chunk_manager().chunks[Vector2i(0, 0)]
+	var center: Vector2 = chunk.world_bounds.get_center()
+	var far := Vector3(center.x, 120.0, center.y + 200.0)
+	var near := Vector3(center.x, 120.0, center.y + 2.0)
+	_camera(far, Vector3(center.x, 0.0, center.y))
+	applier_of(gen).update_lod(1000)
+	t.check_eq(chunk.lod_level, 1, "200 m past the chunk coarsens it to level 1")
+	_camera(near, Vector3(center.x, 0.0, center.y))
+	applier_of(gen).update_lod(1100)
+	t.check_eq(chunk.lod_level, 1, "a refine 100 ms later is refused by the cooldown")
+	applier_of(gen).update_lod(1700)
+	t.check_eq(chunk.lod_level, 0, "the same position refines once the cooldown has passed")
+
+## The cooldown must not delay a *policy* change: new distances are not camera churn.
+func test_distance_policy_change_bypasses_the_cooldown() -> void:
+	var gen := _gen(128, 128.0, func(g: TerrainGenerator) -> void:
+		g.lod_cooldown_ms = 5000)
+	build(gen)
+	var chunk = gen.get_chunk_manager().chunks[Vector2i(0, 0)]
+	var center: Vector2 = chunk.world_bounds.get_center()
+	_camera(Vector3(center.x, 120.0, center.y + 200.0), Vector3(center.x, 0.0, center.y))
+	applier_of(gen).update_lod(1000)
+	t.check_eq(chunk.lod_level, 1, "coarsened by the first distance set")
+	gen.lod_distances = PackedFloat32Array([900.0, 1800.0, 2700.0])
+	applier_of(gen).update_lod(1050)
+	t.check_eq(chunk.lod_level, 0, "the new distances apply immediately, cooldown or not")
+
+## A camera travelling far between two evaluations is what makes a boundary unstable: the band
+## widens by that travel distance, in metres.
+func test_camera_travel_widens_the_band_in_metres() -> void:
+	var distances := PackedFloat32Array([100.0, 200.0, 300.0])
+	t.check_eq(LodController.level_with_hysteresis(112.0, 0, distances, 0.1, 0.0), 1,
+		"112 m coarsens with a 10 % band and a parked camera")
+	t.check_eq(LodController.level_with_hysteresis(112.0, 0, distances, 0.1, 40.0), 0,
+		"112 m does not coarsen when the camera just moved 40 m")
+	t.check_eq(LodController.level_with_hysteresis(152.0, 0, distances, 0.1, 40.0), 1,
+		"152 m clears the band plus the travel")
+	t.check_eq(LodController.level_with_hysteresis(95.0, 1, distances, 0.1, 40.0), 1,
+		"95 m does not refine when the camera just moved 40 m")
+	t.check_eq(LodController.level_with_hysteresis(49.0, 1, distances, 0.1, 40.0), 0,
+		"49 m clears the refine band plus the travel")
+
+## The 16 m move floor is a walking-camera number; in the editor a drag covers more than a chunk
+## per frame, so the floor scales with the chunk instead.
+func test_move_floor_scales_with_the_chunk_in_the_editor() -> void:
+	t.check_almost_eq(LodController.move_floor(0.5, 64.0, false), 16.0,
+		"game: the 16 m floor, not the chunk", 0.001)
+	t.check_almost_eq(LodController.move_floor(0.5, 64.0, true), 32.0,
+		"editor: half a 64 m chunk", 0.001)
+	t.check_almost_eq(LodController.move_floor(4.0, 64.0, false), 16.0,
+		"a coarse cell stays inside the 16 m floor in game", 0.001)
+	t.check_almost_eq(LodController.move_floor(4.0, 100.0, true), 50.0,
+		"editor: half a 100 m chunk beats the 16 m floor", 0.001)
+
+## The whole point: crossing a boundary back and forth must not produce a single flip.
+func test_fast_crossing_back_and_forth_does_not_flip() -> void:
+	# A cooldown wider than the whole crossing loop, so no chunk may change its mind inside it.
+	var gen := _gen(128, 128.0, func(g: TerrainGenerator) -> void:
+		g.lod_cooldown_ms = 5000)
+	build(gen)
+	var chunk = gen.get_chunk_manager().chunks[Vector2i(0, 0)]
+	var center: Vector2 = chunk.world_bounds.get_center()
+	var far := Vector3(center.x, 120.0, center.y + 200.0)
+	var near := Vector3(center.x, 120.0, center.y + 2.0)
+	for i in 10:
+		_camera(far if i % 2 == 0 else near, Vector3(center.x, 0.0, center.y))
+		applier_of(gen).update_lod(1000 + i * 100)
+	var stats: Dictionary = applier_of(gen).lod.stats()
+	t.check_eq(int(stats["flips"]), 0, "ten crossings inside the cooldown produce no flips")
+	t.check_eq(chunk.lod_level, 1, "the level stayed where the first crossing put it")
+	t.check(int(stats["suppressed"]) >= 5, "the cooldown actually suppressed the crossings (%d)" % int(stats["suppressed"]))
 
 # --- LOD rebuilds are per chunk ----------------------------------------------------------------
 
@@ -88,14 +169,20 @@ func test_lod_change_rebuilds_only_the_changed_chunks() -> void:
 	var gen := _gen(128, 128.0)
 	build(gen)
 	_camera(Vector3(0.0, 100.0, 0.5), Vector3.ZERO)
-	gen._applier.update_lod()
+	# Explicit clocks: a level change now holds its chunk for `lod_cooldown_ms`, so the second
+	# evaluation has to be a cooldown later or the far half is refused.
+	applier_of(gen).update_lod(1000)
 	var chunks = gen.get_chunk_manager().chunks
 	var before: Dictionary = {}
 	for key in chunks:
 		before[key] = chunks[key].edit_revision
 	# Move to the +Z edge: the far half of the terrain must coarsen, the near half must not.
 	_camera(Vector3(0.0, 100.0, 120.0), Vector3.ZERO)
-	gen._applier.update_lod()
+	# The first pass after the hop runs with the travel term widened by the 120 m the camera just
+	# covered, so it only reacts where the distance is unambiguous; the parked pass a moment later
+	# resolves the rest. Both are per chunk: the near half is left alone either way.
+	applier_of(gen).update_lod(1000 + int(gen.lod_cooldown_ms) + 50)
+	applier_of(gen).update_lod(1000 + int(gen.lod_cooldown_ms) + 400)
 	var changed: Array = []
 	var untouched: Array = []
 	for key in chunks:
@@ -127,7 +214,7 @@ func test_view_distance_streams_out_and_back() -> void:
 	var far = chunks[far_key]
 	# Camera in the opposite corner: the far corner chunk is ~170 m away.
 	_camera(Vector3(-64.0, 60.0, -64.0), Vector3.ZERO)
-	gen._applier.update_lod()
+	applier_of(gen).update_lod()
 	t.check_eq(far.streamed_in, false, "far chunk is streamed out")
 	t.check(far.mesh_instance.mesh == null, "streamed-out chunk released its mesh")
 	t.check(far.collision_shape.shape == null, "streamed-out chunk released its collision shape")
@@ -135,7 +222,7 @@ func test_view_distance_streams_out_and_back() -> void:
 	t.check(int(gen.get_diagnostics()["streamed_out_chunks"]) > 0, "diagnostics report streamed-out chunks")
 	# Fly to it: it must come back, fully built.
 	_camera(Vector3(48.0, 60.0, 48.0), Vector3.ZERO)
-	gen._applier.update_lod()
+	applier_of(gen).update_lod()
 	t.check_eq(far.streamed_in, true, "near chunk is resident again")
 	t.check(far.mesh_instance.mesh != null, "mesh rebuilt on re-entry")
 	t.check(far.collision_shape.shape is HeightMapShape3D, "collision rebuilt on re-entry")
@@ -146,7 +233,7 @@ func test_view_distance_zero_keeps_everything() -> void:
 	var gen := _gen(128, 128.0)
 	build(gen)
 	_camera(Vector3(0.0, 60.0, 0.0), Vector3.ZERO)
-	gen._applier.update_lod()
+	applier_of(gen).update_lod()
 	for chunk in gen.get_chunk_manager().chunks.values():
 		t.check_eq(chunk.streamed_in, true, "chunk %s resident" % chunk.key)
 	t.check_eq(int(gen.get_diagnostics()["streamed_out_chunks"]), 0, "nothing streamed out")
@@ -162,7 +249,7 @@ func test_budget_accountant_stops_between_units() -> void:
 	build(gen)
 	var chunks = gen.get_chunk_manager()
 	_camera(Vector3(0.0, 200.0, 0.0), Vector3.ZERO)
-	var scheduler = gen._applier.scheduler
+	var scheduler = applier_of(gen).scheduler
 	scheduler.clear()
 	for chunk in chunks.chunks.values():
 		chunk.lod_level = 3
@@ -173,7 +260,7 @@ func test_budget_accountant_stops_between_units() -> void:
 	# A budget far below the cost of one job assembly: exactly one unit may run.
 	scheduler.budget_ms = 0.05
 	scheduler.begin_frame(0)
-	gen._applier._drain_queue(true)
+	applier_of(gen)._drain_queue(true)
 	var units: int = scheduler.units_taken()
 	t.check(units >= 1, "the budget still makes progress (%d units)" % units)
 	# A job assembly shares one snapshot per rebuild (design §4.4), so a unit costs tens of
@@ -183,9 +270,9 @@ func test_budget_accountant_stops_between_units() -> void:
 	t.check(not scheduler.can_spend(), "the drain stopped because the budget was spent")
 	t.check(scheduler.has_work(), "the rest of the queue survives to the next frame")
 	# And the synchronous path drains it regardless of the budget.
-	gen._applier.drain()
+	applier_of(gen).drain()
 	t.check_eq(scheduler.has_work(), false, "drain() empties the queue unbudgeted")
-	t.check_eq(gen._applier.has_mesh_work(), false, "no mesh job left in flight")
+	t.check_eq(applier_of(gen).has_mesh_work(), false, "no mesh job left in flight")
 
 ## Priority order and the starvation guard (design D7.2).
 func test_scheduler_priority_order_and_starvation_guard() -> void:
@@ -198,7 +285,7 @@ func test_scheduler_priority_order_and_starvation_guard() -> void:
 	var b = chunks.chunks[keys[1]]
 	var c = chunks.chunks[keys[2]]
 	var d = chunks.chunks[keys[3]]
-	var scheduler = gen._applier.scheduler
+	var scheduler = applier_of(gen).scheduler
 	scheduler.clear()
 	scheduler.budget_ms = 8.0
 	scheduler.begin_frame(0)
@@ -245,7 +332,7 @@ func test_uniform_terrain_has_no_skirts() -> void:
 	build(gen)
 	var chunk = gen.get_chunk_manager().chunks[Vector2i(0, 0)]
 	t.check_eq(chunk.lod_level, 0, "chunk is at full resolution")
-	t.check_eq(gen._applier.lod.edges_for(chunk.key, gen.get_chunk_manager().chunks), 0,
+	t.check_eq(applier_of(gen).lod.edges_for(chunk.key, gen.get_chunk_manager().chunks), 0,
 		"no edge needs a skirt")
 	t.check_eq(chunk.mesh_instance.mesh.get_surface_count(), 1, "mesh is the terrain surface only")
 
@@ -257,13 +344,13 @@ func test_edges_for_marks_only_the_differing_neighbour() -> void:
 	var fine = chunks[Vector2i(0, 0)]
 	var coarse = chunks[Vector2i(1, 0)]
 	coarse.lod_level = 2
-	t.check_eq(gen._applier.lod.step_for(fine), 1, "level 0 mesh step is 1")
-	t.check_eq(gen._applier.lod.step_for(coarse), 4, "level 2 mesh step is 4")
-	var mask: int = gen._applier.lod.edges_for(fine.key, chunks)
+	t.check_eq(applier_of(gen).lod.step_for(fine), 1, "level 0 mesh step is 1")
+	t.check_eq(applier_of(gen).lod.step_for(coarse), 4, "level 2 mesh step is 4")
+	var mask: int = applier_of(gen).lod.edges_for(fine.key, chunks)
 	t.check_eq(mask & LodController.Edge.EAST, LodController.Edge.EAST, "east edge differs")
 	t.check_eq(mask & LodController.Edge.WEST, 0, "west edge has no neighbour")
 	t.check_eq(mask & LodController.Edge.NORTH, 0, "north edge has no neighbour")
-	t.check_eq(gen._applier.lod.edges_for(coarse.key, chunks) & LodController.Edge.WEST,
+	t.check_eq(applier_of(gen).lod.edges_for(coarse.key, chunks) & LodController.Edge.WEST,
 		LodController.Edge.WEST, "the coarse side sees it too")
 
 ## A chunk whose neighbour is coarser emits a wall on the shared edge, deep enough to cover the
@@ -312,7 +399,7 @@ func test_skirt_covers_the_lod_crack() -> void:
 	for v in skirt:
 		skirt_min = minf(skirt_min, v.y)
 	t.check(skirt_min < base_min, "skirt reaches below the surface (%.2f < %.2f)" % [skirt_min, base_min])
-	var depth: float = gen._applier.lod.skirt_depth(gen._applier.lod.step_for(coarse))
+	var depth: float = applier_of(gen).lod.skirt_depth(applier_of(gen).lod.step_for(coarse))
 	t.check(depth >= minf(worst, 6.0), "skirt depth %.2f m covers the %.3f m crack" % [depth, worst])
 
 ## Heights of a chunk's border along Z, at the edge shared with its +X / -X neighbour.

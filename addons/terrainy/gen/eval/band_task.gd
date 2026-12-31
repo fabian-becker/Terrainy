@@ -9,8 +9,22 @@ extends RefCounted
 ## ~7.4x -- the pool does not scale there, so the compose does not depend on it. The calling thread
 ## runs one share itself instead of idling through a join.
 ##
-## A band only ever touches rows it owns -- of its own private block, or of the caller's buffers --
-## so no pass needs a join copy and two bands can never race on the same pixels.
+## A band only ever touches rows it owns -- of a block it allocated itself, never of a buffer the
+## caller shares. That distinction is the whole point of this file:
+##
+## A [PackedFloat32Array] written from several threads is a **copy-on-write** target. Two bands
+## entering its write path at the same time race on the engine's refcount/pointer bookkeeping, and
+## the losing band then observes a size that belongs to no live buffer: the pass reports
+## `Out of bounds get index <the band's first row>` on a buffer that was demonstrably long enough
+## (measured: a 65x65 clamp handed a 4225-sample map, out of bounds at index 585), and a band that
+## lost the race against a detach can write into its own private copy and silently drop its rows --
+## i.e. wrong heights, not just an error. Disjoint row ranges do not help; the race is on the
+## array metadata, not on the pixels.
+##
+## So every banded pass over a writable buffer gives each band a block it owns
+## ([method slice_block] / [method blank_block]), hands the results back through
+## [method run_slots] and stitches them with [method stitch_blocks]. One extra join copy per pass
+## buys a pass that cannot race.
 ##
 ## How many bands run is a performance decision, never a semantic one: every pass recomputes its
 ## per-row world coordinate from the row index (see [method TerrainGrid.world_z]), so a composed
@@ -91,6 +105,74 @@ static func run_rows(threads: int, rows: int, offset: int, fn: Callable, min_row
 	return run(threads, count, func(i: int) -> void:
 		var rng := band_range(rows, count, i)
 		fn.call(offset + rng.x, offset + rng.y))
+
+## A private block of `rows` full-width rows copied out of [param src].
+##
+## Rows `[y0, y1)` of [param src] (row-major, [param width] wide) become the block's rows
+## `[0, y1 - y0)`. A band seeds its block with this and then works on it: the block has exactly one
+## owner, so its element writes never enter the engine's copy-on-write path. Reading [param src]
+## from several threads is fine -- reads do not touch the refcount.
+static func slice_block(src: PackedFloat32Array, width: int, y0: int, y1: int) -> PackedFloat32Array:
+	var rows := maxi(y1 - y0, 0)
+	if rows <= 0 or width <= 0:
+		return PackedFloat32Array()
+	return src.slice(y0 * width, y0 * width + rows * width)
+
+## A private block of `rows` full-width rows, zero filled (or [param fill]).
+static func blank_block(width: int, rows: int, fill: float = 0.0) -> PackedFloat32Array:
+	var block := PackedFloat32Array()
+	if rows <= 0 or width <= 0:
+		return block
+	block.resize(width * rows)
+	if fill != 0.0:
+		block.fill(fill)
+	return block
+
+## Run `fn(y0, y1)` over [param rows] split into bands, each band returning its own result. The
+## returned array holds one slot per band, in band order; a band whose body was abandoned leaves its
+## slot null.
+##
+## This is the write side of [method run_rows]: the callback hands back the block it filled instead
+## of writing a buffer that other bands can see (see the note at the top of this file).
+static func run_slots(threads: int, rows: int, fn: Callable, min_rows: int = MIN_ROWS_PER_BAND) -> Array:
+	var count := band_count(rows, threads, min_rows)
+	var slots: Array = []
+	slots.resize(count)
+	if count <= 1:
+		slots[0] = fn.call(0, rows)
+		return slots
+	run(threads, count, func(b: int) -> void:
+		var rng := band_range(rows, count, b)
+		slots[b] = fn.call(rng.x, rng.y))
+	return slots
+
+## Run `fn(index)` for [param count] independent items, each returning its own result: the slots come
+## back in index order and an abandoned body leaves its slot null. For passes whose unit of work is
+## a whole (field, band) job rather than a row range.
+static func run_item_slots(threads: int, count: int, fn: Callable) -> Array:
+	var slots: Array = []
+	slots.resize(maxi(count, 0))
+	run(threads, count, func(i: int) -> void:
+		slots[i] = fn.call(i))
+	return slots
+
+## One contiguous buffer built from [param slots] in band order, or an EMPTY array when a slot is
+## missing or the blocks do not add up to [param expected] samples: a short stitch would shift every
+## row after the gap and publish heights that belong to no band.
+static func stitch_blocks(slots: Array, expected: int) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	if expected <= 0:
+		return out
+	var total := 0
+	for part in slots:
+		if not (part is PackedFloat32Array):
+			return PackedFloat32Array()
+		total += (part as PackedFloat32Array).size()
+	if total != expected:
+		return PackedFloat32Array()
+	for part in slots:
+		out.append_array(part)
+	return out
 
 ## Interleaved share of the elements: worker [param w] takes `w, w + workers, ...`.
 ##

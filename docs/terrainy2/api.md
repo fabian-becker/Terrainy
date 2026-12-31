@@ -15,11 +15,12 @@ TerrainyAPI.register(terrain) / unregister(terrain)                   # automati
 TerrainyAPI.signals.region_changed(terrain, aabb: AABB)   # one rebuilt + applied chunk
 TerrainyAPI.signals.terrain_added(terrain)
 TerrainyAPI.signals.terrain_removed(terrain)
+TerrainyAPI.signals.terrain_ready(terrain)                # collision covers the whole terrain
 ```
 
-`TerrainGenerator` also emits `terrain_region_updated(aabb)`, `terrain_resized`,
-`texture_layers_changed`, `paint_layers_changed`, `navigation_mesh_baked(mesh, chunk)` and
-`terrain_build_failed(message)`.
+`TerrainGenerator` also emits `terrain_region_updated(aabb)`, `terrain_ready` (no arguments),
+`terrain_resized`, `texture_layers_changed`, `paint_layers_changed`, `navigation_mesh_baked(mesh, chunk)`
+and `terrain_build_failed(message)`.
 
 ## Queries
 
@@ -35,6 +36,7 @@ TerrainyAPI.signals.terrain_removed(terrain)
 | `sample_region_async(terrain, rect, resolution)` | awaitable: settles first, then samples |
 | `get_painted_region_aabb(terrain, layers = [])` | World AABB of painted content |
 | `is_rebuilding(terrain)` | Any stage queued, running or being applied |
+| `is_ready(terrain)` | Collision covers the whole terrain, and it is the composed ground |
 | `await wait_for_settle(terrain, timeout_sec = 60)` | `OK`, `ERR_TIMEOUT` or `ERR_INVALID_PARAMETER` |
 | `get_diagnostics(terrain)` | Rebuild id/report, phase timings, counters, chunk + GPU state |
 
@@ -53,6 +55,33 @@ var blend := TerrainyAPI.get_texture_blend_at(terrain, player.global_position)
 var on_sand: bool = blend.get(SAND_INDEX, 0.0) > 0.5
 TerrainyAPI.signals.region_changed.connect(func(t, aabb): navigation_cache.invalidate(aabb))
 ```
+
+## Readiness: a body must not fall out of the world
+
+A terrain's collision only exists once the first build **commits** (the chunk shapes are created in
+stage 7), and on a large terrain the compose in front of that takes seconds. A `CharacterBody3D`
+spawned at scene start therefore has nothing under it and falls.
+
+`TerrainGenerator.terrain_ready` (also `TerrainyAPI.signals.terrain_ready`) fires once per build cycle
+when every chunk has its shape. `is_ready()` / `TerrainyAPI.is_ready(terrain)` is the query for code
+that cannot wait on a signal.
+
+```gdscript
+func _ready() -> void:
+	set_physics_process(false)          # nothing to collide with yet
+	await terrain.terrain_ready
+	global_position.y = terrain.get_height_at(global_position) + 1.0
+	set_physics_process(true)
+```
+
+The signal fires **once after the first build, and again after a rebuild that changed the chunk
+layout** (`terrain_resolution`, `terrain_size` or `chunk_size`) - after a resize a
+body has to be placed on the new ground, so a second `await` is correct. Rebuilds that keep the
+layout (a paint stroke, a field edit, a scatter change, `force_rebuild()`) do **not** re-fire it and
+leave `is_ready()` true: the collision under the body is still there, it just gets newer heights.
+
+`is_ready()` is not `not is_rebuilding()`: the terrain is rebuilt by every edit, and only a first
+build or a layout change ever has to wait for a floor.
 
 ## Water interop
 

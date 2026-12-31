@@ -1,0 +1,30 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://addons/terrainy/gen/field_node.gd" id="1_7nvmd"]
+[ext_resource type="Script" path="res://addons/terrainy/gen/relief_source.gd" id="2_q7fw8"]
+
+[sub_resource type="Curve" id="Curve_35o0y"]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(0.3, 1), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="Curve" id="Curve_5633b"]
+_limits = [-1.0, 1.0, 0.0, 1.0]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_ojn4v"]
+frequency = 0.008
+fractal_octaves = 3
+
+[sub_resource type="Resource" id="Resource_lnqf1"]
+script = ExtResource("2_q7fw8")
+noise = SubResource("FastNoiseLite_ojn4v")
+weight = 1.5
+follow_profile = true
+
+[node name="Hill" type="Node3D" unique_id=1453740110]
+script = ExtResource("1_7nvmd")
+region_size = Vector2(80, 80)
+domain_falloff = SubResource("Curve_35o0y")
+profile = SubResource("Curve_5633b")
+relief_layers = Array[ExtResource("2_q7fw8")]([SubResource("Resource_lnqf1")])

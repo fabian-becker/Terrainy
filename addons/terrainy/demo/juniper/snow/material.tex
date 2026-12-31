@@ -1,0 +1,10 @@
+seed = 744
+bank = fbm(4, 5)
+drift = directional_noise(6, 43)
+ripple = wave(3, 19, bank*1.6 + drift*0.14)
+crystal = noise(216)
+powder = fbm(54, 4)
+crest = smoothstep(0.25, 0.95, ripple)
+h = 0.47*bank + 0.20*drift + 0.07*crest + 0.09*crystal + 0.14*powder
+cold = mix("#c3d6e9", "#f7fbff", smoothstep(0.19,0.73,h))
+pbr(albedo=cold + 0.027*crystal, height=h, roughness=0.76 + 0.18*powder - 0.14*threshold(0.88,crystal), strength=0.009)

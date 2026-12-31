@@ -10,3 +10,6 @@ signal region_changed(terrain: TerrainGenerator, aabb: AABB)
 signal terrain_added(terrain: TerrainGenerator)
 ## A generator left the tree.
 signal terrain_removed(terrain: TerrainGenerator)
+## [param terrain] now has collision for its whole surface, and it is the composed ground
+## ([signal TerrainGenerator.terrain_ready]).
+signal terrain_ready(terrain: TerrainGenerator)

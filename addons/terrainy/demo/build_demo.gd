@@ -20,11 +20,19 @@ func _relief(weight: float, freq: float, seed_value: int, scale: Vector2 = Vecto
 	r.follow_profile = follow
 	return r
 
-func _layer(layer_name: String, color: Color) -> TerrainyTextureLayer:
+## [param texture_dir] names one of the sample material folders under `demo/textures/`; the first
+## diffuse/normal pair is used (`X Diffuse_0.bmp` / `X Normal_0.bmp`). The samples ship six variants
+## per material, but a layer carries one albedo, so the rest are unused for now.
+func _layer(layer_name: String, color: Color, texture_dir: String = "") -> TerrainyTextureLayer:
 	var l := TerrainyTextureLayer.new()
 	l.layer_name = layer_name
 	l.albedo_color = color
-	l.uv_scale = Vector2(8, 8)
+	l.uv_scale = Vector2(16, 16)
+	if texture_dir != "":
+		l.albedo_texture = load("res://addons/terrainy/demo/textures/%s/%s Diffuse_0.bmp" % [
+			texture_dir, texture_dir])
+		l.normal_texture = load("res://addons/terrainy/demo/textures/%s/%s Normal_0.bmp" % [
+			texture_dir, texture_dir])
 	return l
 
 func _add(parent: Node, child: Node, root: Node) -> Node:
@@ -66,15 +74,28 @@ func _initialize() -> void:
 	gen.terrain_size = 256.0
 	gen.cell_size = 1.0
 	gen.base_height = 56.0
-	var grass := _layer("Grass", Color(0.32, 0.5, 0.22))
+	var grass := _layer("Grass", Color(0.68, 0.74, 0.56), "Grass")
 	grass.slope_max = 30.0
-	var rock := _layer("Rock", Color(0.45, 0.42, 0.4))
+	grass.roughness = 0.92
+	var rock := _layer("Rock", Color(0.86, 0.85, 0.84), "Stone")
 	rock.slope_min = 28.0
+	rock.normal_strength = 1.4
+	rock.roughness = 0.85
 	var snow := _layer("Snow", Color(0.93, 0.95, 0.97))
 	snow.height_min = 34.0
 	snow.height_falloff = 4.0
+	# Sand sits in the river bed, dirt on the slope ramp between grass and rock.
+	var sand := _layer("Sand", Color(0.74, 0.7, 0.6), "Sand")
+	sand.height_max = 53.4
+	sand.height_falloff = 1.2
+	sand.roughness = 0.95
+	var dirt := _layer("Dirt", Color(0.88, 0.84, 0.78), "Dirt")
+	dirt.slope_min = 18.0
+	dirt.slope_max = 46.0
+	dirt.slope_falloff = 12.0
+	dirt.layer_strength = 0.8
 	var gravel := _layer("Gravel", Color(0.6, 0.55, 0.45))
-	var palette: Array[TerrainyTextureLayer] = [grass, rock, snow]
+	var palette: Array[TerrainyTextureLayer] = [grass, rock, snow, sand, dirt]
 	gen.texture_layers = palette
 	gen.paint_bundle_path = "res://addons/terrainy/demo/terrainy_demo_terrainy.tpaint"
 	gen.paint_section = "demo"
@@ -83,7 +104,7 @@ func _initialize() -> void:
 	# Recipe "create noise": Global domain, flat profile at 0 + relief stack.
 	var base := TerrainFieldNode.new()
 	base.name = "RollingHills"
-	base.domain_kind = TerrainTypes.DomainKind.GLOBAL
+	base.domain_kind = TerrainTypes.DomainKind.WHOLE_TERRAIN
 	base.profile_height = 0.0
 	base.relief_layers = [_relief(5.0, 0.012, 1), _relief(1.2, 0.05, 2)] as Array[TerrainReliefSource]
 	_add(gen, base, root)

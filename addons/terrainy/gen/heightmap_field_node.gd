@@ -68,10 +68,18 @@ func _validate_property(property: Dictionary) -> void:
 	if pname in ["profile", "profile_height", "relief_layers", "domain_path", "domain_width"]:
 		property["usage"] = PROPERTY_USAGE_NO_EDITOR | PROPERTY_USAGE_STORAGE
 	if pname == "domain_kind":
-		property["hint_string"] = "Region:0,Global:2"
+		property["hint_string"] = "Region:0,Whole terrain:2"
 
 func get_unit_kind() -> int:
 	return 0
+
+func _append_shape_warnings(out: PackedStringArray) -> void:
+	# The source is cached once loaded, so asking per edit costs nothing after the first time.
+	var problem := get_source_diagnostic()
+	if not problem.is_empty():
+		out.append(problem + ": set Source Texture or Source Path.")
+	if value_mode == 0 and is_equal_approx(elevation_min, elevation_max):
+		out.append("Elevation Min equals Elevation Max, so the heightmap is flat.")
 
 ## The resolved source image, or null (with a diagnostic) when nothing can be loaded.
 func get_source_image() -> Image:
@@ -108,7 +116,7 @@ func make_snapshot(context: Dictionary) -> RefCounted:
 	_fill_snapshot(snap, context)
 	if snap.domain_kind == TerrainTypes.DomainKind.CORRIDOR:
 		var grid = context.get("grid")
-		snap.domain_kind = TerrainTypes.DomainKind.GLOBAL
+		snap.domain_kind = TerrainTypes.DomainKind.WHOLE_TERRAIN
 		snap.bounds = grid.world_rect() if grid else Rect2()
 	snap.is_heightmap = true
 	snap.relief_noise.clear()

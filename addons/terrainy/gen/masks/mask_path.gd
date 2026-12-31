@@ -74,4 +74,14 @@ func make_snapshot(context: Dictionary) -> RefCounted:
 			xform = path.global_transform
 	snap.polyline = Raster.polyline_from_curve(source_curve, xform, step)
 	snap.bounds = Raster.polyline_bounds(snap.polyline, snap.half_width)
+	# The resolved polyline IS the mask: a moved Path3D, a reshaped curve or a changed owner transform
+	# has to reach the compose signature, otherwise the plan compares equal and the cached map (with
+	# the old corridor) is reused. PackedVector3Array has no hash(), so fingerprint size + 3 samples.
+	var sig_points := snap.polyline
+	var sig_count := sig_points.size()
+	var sig := ""
+	if sig_count > 0:
+		sig = "%d|%s|%s|%s" % [sig_count, var_to_str(sig_points[0]),
+			var_to_str(sig_points[sig_count / 2]), var_to_str(sig_points[sig_count - 1])]
+	snap.signature = "path:%s:%s" % [sig, var_to_str(snap.half_width)]
 	return snap

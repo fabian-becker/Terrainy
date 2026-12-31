@@ -39,6 +39,10 @@ const ChunkScheduler = preload("res://addons/terrainy/gen/build/chunk_scheduler.
 const CAMERA_MOVE_MIN_M := 16.0
 ## ... but never go longer than this without re-evaluating.
 const REFRESH_INTERVAL_MS := 250
+## In the editor a viewport drag moves the camera farther than one chunk per frame, where the 16 m
+## walking floor re-evaluates (and re-queues) everything every frame. The editor floor is this
+## fraction of a chunk side instead: about "did the camera leave the chunk it was looking at".
+const EDITOR_MOVE_FLOOR_FRACTION := 0.5
 
 var host = null
 
@@ -48,9 +52,15 @@ var _distances: PackedFloat32Array = PackedFloat32Array()
 var _cell: float = 1.0
 var _camera_pos: Vector3 = Vector3.INF
 var _last_eval_ms: int = -1000000
+## Metres the camera covered between the last two evaluations, and the cached chunk side. The first
+## widens the hysteresis band (anything within that travel of a boundary may cross it before the
+## next evaluation), the second is what the editor move floor is derived from.
+var _last_move_m: float = 0.0
+var _chunk_meters: float = 0.0
 
 var _changes: int = 0
 var _flips: int = 0
+var _suppressed: int = 0
 ## last direction of a level change per chunk key (+1 coarsened, -1 refined), for the flip counter.
 var _last_dir: Dictionary = {}
 
@@ -61,6 +71,8 @@ func _init(p_host = null) -> void:
 func invalidate() -> void:
 	_camera_pos = Vector3.INF
 	_last_eval_ms = -1000000
+	_last_move_m = 0.0
+	_chunk_meters = 0.0
 
 # --- Per-frame step ----------------------------------------------------------------------------
 
@@ -69,16 +81,28 @@ func invalidate() -> void:
 ## Returns the chunks whose target level (or skirt mask) changed; the caller bumps their revision
 ## and marks them dirty - a revision bump is what makes an already in-flight build for the old level
 ## stale and dropped at commit (design D5.5).
-func update(camera: Camera3D, chunks: Dictionary, budget) -> Array:
+##
+## [param now_msec] is the frame clock; -1 reads it from [method Time.get_ticks_msec]. Tests and
+## tools pass it explicitly because the level cooldown is a time window.
+func update(camera: Camera3D, chunks: Dictionary, budget, now_msec: int = -1) -> Array:
 	var changed: Array = []
 	if host == null or chunks.is_empty() or camera == null or not camera.is_inside_tree():
 		return changed
-	if not _camera_moved_enough(camera, chunks):
+	var now: int = Time.get_ticks_msec() if now_msec < 0 else now_msec
+	# The switch distances are needed before the move gate: a changed set is a *policy* change
+	# (cell size, window size, lod_auto), which applies immediately even if the camera has not
+	# moved - otherwise resizing the window would leave every chunk at its old level for a cooldown.
+	var previous := _distances
+	var distances := distances_for(camera, host.get_grid())
+	var policy_changed: bool = not _same_distances(previous, distances)
+	if not _camera_moved_enough(camera, chunks, now, policy_changed):
 		return changed
+	_distances = distances
 
 	var cam_xz := Vector2(camera.global_position.x, camera.global_position.z)
-	_distances = distances_for(camera, host.get_grid())
 	var margin := clampf(float(host.lod_hysteresis), 0.0, 0.45)
+	var travel := travel_metres()
+	var cooldown := maxi(int(host.lod_cooldown_ms), 0)
 	var use_lod: bool = bool(host.enable_lod) and not _distances.is_empty()
 
 	# Pass 1 - target level per chunk. Levels are resolved for *every* chunk before any mask is
@@ -86,12 +110,19 @@ func update(camera: Camera3D, chunks: Dictionary, budget) -> Array:
 	var seen: Dictionary = {}
 	for chunk in chunks.values():
 		var d := distance_to_bounds(chunk.world_bounds, cam_xz)
-		var want: int = level_with_hysteresis(d, chunk.lod_level, _distances, margin) if use_lod else 0
+		var want: int = level_with_hysteresis(d, chunk.lod_level, _distances, margin, travel) if use_lod else 0
 		if want == chunk.lod_level:
+			continue
+		if not policy_changed and cooldown > 0 and now - int(chunk.lod_changed_msec) < cooldown:
+			# This chunk changed level moments ago. Chasing the same boundary again this soon is
+			# exactly the flip the class exists to prevent - and every flip is a discarded in-flight
+			# build plus a new one (measured: 326 flips while orbiting the demo scene for 20 s).
+			_suppressed += 1
 			continue
 		var coarsening: bool = want > int(chunk.lod_level)
 		var direction := 1 if coarsening else -1
 		chunk.lod_level = want
+		chunk.lod_changed_msec = now
 		_changes += 1
 		if int(_last_dir.get(chunk.key, 0)) == -direction:
 			# The camera crossed back over the same boundary it just crossed: that is a flip, and a
@@ -112,10 +143,16 @@ func update(camera: Camera3D, chunks: Dictionary, budget) -> Array:
 	# chunk on the other side of that edge also has to rebuild: its mask moved even though its own
 	# level did not. Without this pass the finer chunk keeps its old (skirtless) mesh and the crack
 	# opens on its side until something else dirties it.
+	# Each chunk's step once per pass (the same numbers [method edges_for] computes per neighbour):
+	# five [method step_for] calls per chunk made this pass 12-25 ms at 1024 chunks.
+	var steps := {}
+	for chunk in chunks.values():
+		if chunk.streamed_in:
+			steps[chunk.key] = step_for(chunk)
 	for chunk in chunks.values():
 		if not chunk.streamed_in or seen.has(chunk.key):
 			continue
-		var mask := edges_for(chunk.key, chunks)
+		var mask := _edges_from_steps(chunk.key, steps)
 		if mask == int(chunk.skirt_edges):
 			continue
 		chunk.skirt_edges = mask
@@ -124,22 +161,52 @@ func update(camera: Camera3D, chunks: Dictionary, budget) -> Array:
 		changed.append(chunk)
 	return changed
 
-func _camera_moved_enough(camera: Camera3D, chunks: Dictionary) -> bool:
+func _camera_moved_enough(camera: Camera3D, chunks: Dictionary, now: int, force: bool = false) -> bool:
 	var pos := camera.global_position
-	var now := Time.get_ticks_msec()
 	# The 16 m floor keeps a walking camera from re-evaluating every frame; the cell term keeps the
 	# guard sane on 4 km terrains where 16 m is noise (design D5.3).
 	var cell := _cell
 	if host != null and host.get_grid() != null:
 		cell = float(host.get_grid().cell)
 	_cell = cell
-	var move_min := maxf(CAMERA_MOVE_MIN_M, 2.0 * cell)
-	if _camera_pos != Vector3.INF and pos.distance_to(_camera_pos) < move_min \
+	if _chunk_meters <= 0.0:
+		# One dictionary walk, once: the chunk side is what the editor floor is derived from.
+		for chunk in chunks.values():
+			_chunk_meters = chunk.world_bounds.size.x
+			break
+	var move_min := move_floor(cell, _chunk_meters, Engine.is_editor_hint())
+	if not force and _camera_pos != Vector3.INF and pos.distance_to(_camera_pos) < move_min \
 			and now - _last_eval_ms < REFRESH_INTERVAL_MS:
 		return false
+	_last_move_m = 0.0 if _camera_pos == Vector3.INF else pos.distance_to(_camera_pos)
 	_camera_pos = pos
 	_last_eval_ms = now
 	return not chunks.is_empty()
+
+## Minimum camera movement (metres) before the LOD pass re-evaluates. The walking floor is 16 m;
+## in the editor it is half a chunk side instead, because a viewport drag covers more than a chunk
+## per frame and re-evaluating there means re-queueing half the terrain every frame.
+static func move_floor(cell: float, chunk_meters: float, editor: bool) -> float:
+	var out: float = maxf(CAMERA_MOVE_MIN_M, 2.0 * maxf(cell, 0.0))
+	if editor:
+		out = maxf(out, EDITOR_MOVE_FLOOR_FRACTION * maxf(chunk_meters, 0.0))
+	return out
+
+## Metres the camera covered between the last two evaluations, capped at half the first switch
+## distance. The band is widened by this much: any chunk within that travel of a boundary may
+## cross it before the next evaluation, so committing to the new level now is a coin flip.
+func travel_metres() -> float:
+	if _distances.is_empty():
+		return 0.0
+	return minf(maxf(_last_move_m, 0.0), 0.5 * _distances[0])
+
+static func _same_distances(a: PackedFloat32Array, b: PackedFloat32Array) -> bool:
+	if a.size() != b.size():
+		return false
+	for i in a.size():
+		if not is_equal_approx(a[i], b[i]):
+			return false
+	return true
 
 # --- Level selection ---------------------------------------------------------------------------
 
@@ -179,17 +246,20 @@ func level_for(bounds: Rect2, camera_pos: Vector3) -> int:
 ##
 ## Without hysteresis this is "the number of thresholds the distance has passed". Hysteresis widens
 ## each threshold into a band: refining needs to get `hysteresis` closer than the boundary,
-## coarsening needs to get `hysteresis` farther (design D5.3). Both loops run until stable, so a
-## camera that teleported across three levels lands on the right one in a single pass.
+## coarsening needs to get `hysteresis` farther (design D5.3). [param travel] widens both bands by
+## that many metres on top - the distance the camera just covered, i.e. how far a boundary can
+## still be crossed before the next evaluation. Both loops run until stable, so a camera that
+## teleported across three levels lands on the right one in a single pass.
 static func level_with_hysteresis(distance: float, current: int, distances: PackedFloat32Array,
-		hysteresis: float) -> int:
+		hysteresis: float, travel: float = 0.0) -> int:
 	if distances.is_empty():
 		return 0
 	var lod: int = clampi(current, 0, distances.size())
 	var margin: float = clampf(hysteresis, 0.0, 0.45)
-	while lod > 0 and distance < distances[lod - 1] * (1.0 - margin):
+	var slack: float = maxf(travel, 0.0)
+	while lod > 0 and distance < distances[lod - 1] * (1.0 - margin) - slack:
 		lod -= 1
-	while lod < distances.size() and distance >= distances[lod] * (1.0 + margin):
+	while lod < distances.size() and distance >= distances[lod] * (1.0 + margin) + slack:
 		lod += 1
 	return lod
 
@@ -224,6 +294,27 @@ func edges_for(key: Vector2i, chunks: Dictionary) -> int:
 		mask |= Edge.SOUTH
 	var north = chunks.get(key + Vector2i(0, -1))
 	if north != null and north.streamed_in and step_for(north) != my_step:
+		mask |= Edge.NORTH
+	return mask
+
+## [method edges_for] over precomputed steps: [param steps] holds the step of every streamed-in
+## chunk, so a missing key is a neighbour that does not exist or is streamed out.
+static func _edges_from_steps(key: Vector2i, steps: Dictionary) -> int:
+	if not steps.has(key):
+		return 0
+	var my_step: int = steps[key]
+	var mask := 0
+	var east = steps.get(key + Vector2i(1, 0))
+	if east != null and int(east) != my_step:
+		mask |= Edge.EAST
+	var west = steps.get(key + Vector2i(-1, 0))
+	if west != null and int(west) != my_step:
+		mask |= Edge.WEST
+	var south = steps.get(key + Vector2i(0, 1))
+	if south != null and int(south) != my_step:
+		mask |= Edge.SOUTH
+	var north = steps.get(key + Vector2i(0, -1))
+	if north != null and int(north) != my_step:
 		mask |= Edge.NORTH
 	return mask
 
@@ -264,6 +355,8 @@ func stats() -> Dictionary:
 	return {
 		"changes": _changes,
 		"flips": _flips,
+		"suppressed": _suppressed,
+		"travel": travel_metres(),
 		"distances": _distances,
 		"camera": _camera_pos,
 	}

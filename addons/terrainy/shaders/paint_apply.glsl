@@ -39,6 +39,42 @@ float lut_sample(int index, float x) {
 	return mix(luts[base + i], luts[base + i + 1], f - float(i));
 }
 
+// Falloff quadrature over a paint pixel's footprint - CPU twin: PaintStamper.subpixel_blend() /
+// falloff_at(). A brush smaller than a pixel is evaluated as the MEAN of the falloff over the pixel
+// (IX28), blended linearly to the centre sample from 1 px of radius to 3 px, so the deposited energy
+// does not depend on where the brush centre falls inside a pixel.
+const float SUBPIXEL_FULL_PX = 1.0;
+const float SUBPIXEL_OFF_PX = 3.0;
+const int SUBPIXEL_STEPS = 8;
+
+float subpixel_blend(float radius, float px) {
+	if (radius <= 0.0 || px <= 0.0 || radius >= SUBPIXEL_OFF_PX * px) {
+		return 0.0;
+	}
+	return clamp((SUBPIXEL_OFF_PX * px - radius) / ((SUBPIXEL_OFF_PX - SUBPIXEL_FULL_PX) * px), 0.0, 1.0);
+}
+
+float footprint_falloff(int lut, float dx, float dz, float dist, float radius, float px, float blend) {
+	float centre = dist < radius ? lut_sample(lut, 1.0 - dist / radius) : 0.0;
+	if (blend <= 0.0) {
+		return centre;
+	}
+	float step = px / float(SUBPIXEL_STEPS);
+	float origin = -0.5 * px + 0.5 * step;
+	float acc = 0.0;
+	for (int sy = 0; sy < SUBPIXEL_STEPS; sy++) {
+		float sz = dz + origin + float(sy) * step;
+		for (int sx = 0; sx < SUBPIXEL_STEPS; sx++) {
+			float sxx = dx + origin + float(sx) * step;
+			float d = sqrt(sxx * sxx + sz * sz);
+			if (d < radius) {
+				acc += lut_sample(lut, 1.0 - d / radius);
+			}
+		}
+	}
+	return mix(centre, acc / float(SUBPIXEL_STEPS * SUBPIXEL_STEPS), blend);
+}
+
 void main() {
 	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
 	if (p.x >= ip[3] || p.y >= ip[4]) {
@@ -60,10 +96,11 @@ void main() {
 		float dz = wz - stamps[b + 2];
 		float radius = stamps[b + 3];
 		float dist = sqrt(dx * dx + dz * dz);
-		if (dist >= radius) {
+		float blend = subpixel_blend(radius, px);
+		if (dist >= radius + px * 0.70710678 * blend) {
 			continue;
 		}
-		float f = lut_sample(int(stamps[b + 7]), 1.0 - dist / radius);
+		float f = footprint_falloff(int(stamps[b + 7]), dx, dz, dist, radius, px, blend);
 		float amount = stamps[b + 4] * f;
 		if (amount == 0.0) {
 			continue;

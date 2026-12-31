@@ -56,7 +56,12 @@ func test_texture_paint_wins_over_contributions() -> void:
 	build(gen, [f])
 	t.check_almost_eq(_plane_value(gen, 1, 5, 5), 1.0, "sand claimed by the contribution", 0.01)
 	gen.paint_stamps(paint, [stamp(BrushStamp.StrokeOp.TEXTURE, Vector3(5, 0, 5), 4.0, 1.0)])
-	t.check_eq((gen.get_weight_planes()["claims"][0] as Image).get_width(), gen.paint_layer_grid, "planes switch to the paint grid")
+	# The planes follow the array/composition resolution, not the paint canvas: they are sampled per
+	# rendered texel, and a paint-grid-sized plane quantises every layer transition to the canvas'
+	# block size (2 m at the demo's 1024 canvas over 2048 m) - the "I can see the cells" artefact.
+	var expect_plane := mini(gen.texture_array_size, gen.get_grid().samples)
+	t.check_eq((gen.get_weight_planes()["claims"][0] as Image).get_width(), expect_plane,
+		"planes are built at the array resolution, capped by the grid")
 	t.check_almost_eq(_plane_value(gen, 0, 5, 5), 1.0, "painted grass wins", 0.01)
 	t.check_almost_eq(_plane_value(gen, 1, 5, 5), 0.0, "sand claim removed where painted", 0.01)
 	t.check_almost_eq(_plane_value(gen, 1, -10, -10), 1.0, "sand kept elsewhere", 0.01)

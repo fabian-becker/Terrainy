@@ -157,6 +157,11 @@ static func smoothstep01(e0: float, e1: float, x: float) -> float:
 	return t * t * (3.0 - 2.0 * t)
 
 ## Single channel float copy of an image (red channel or luminance).
+##
+## A single-channel source (RF/RH/R8/L8 - the normal heightmap case) has no luminance to weigh:
+## converting it to RGBA leaves G and B at 0, and the 0.2126 red weight would darken every sample to
+## 21 % of its value while the red-channel path keeps it. Those formats therefore ignore
+## [param use_luminance] and are read as-is; the weighted sum only applies to real colour sources.
 static func image_channel(image: Image, use_luminance: bool = false) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	if image == null or image.is_empty():
@@ -165,6 +170,9 @@ static func image_channel(image: Image, use_luminance: bool = false) -> PackedFl
 	if copy.is_compressed():
 		copy.decompress()
 	if use_luminance:
+		if is_single_channel(copy.get_format()):
+			copy.convert(Image.FORMAT_RF)
+			return copy.get_data().to_float32_array()
 		copy.convert(Image.FORMAT_RGBAF)
 		var rgba := copy.get_data().to_float32_array()
 		out.resize(rgba.size() / 4)
@@ -173,3 +181,91 @@ static func image_channel(image: Image, use_luminance: bool = false) -> PackedFl
 		return out
 	copy.convert(Image.FORMAT_RF)
 	return copy.get_data().to_float32_array()
+
+## True for the formats that carry a value in one channel only.
+static func is_single_channel(format: int) -> bool:
+	return format == Image.FORMAT_L8 or format == Image.FORMAT_R8 \
+		or format == Image.FORMAT_RH or format == Image.FORMAT_RF
+
+## Uniform bucket index over a polyline: a nearest-point query scans the segments of the 3x3 buckets
+## around it instead of every segment of the line.
+##
+## [param cell] has to be at least the distance the caller cares about - a query reports "at least one
+## cell away" for a position whose neighbourhood holds no segment, which is exact for callers that
+## clamp the distance to a corridor width anyway. The demo's tree mask is a 34 m corridor along a
+## ~300-segment route, and the linear scan in [method polyline_nearest] cost 220 us per query, i.e.
+## 17 s for the 78k candidates of one scatter pass.
+class PolylineIndex:
+	extends RefCounted
+	var points: PackedVector3Array = PackedVector3Array()
+	var cell: float = 1.0
+	var buckets: Dictionary = {}
+
+	func _init(p_points: PackedVector3Array, p_cell: float) -> void:
+		points = p_points
+		cell = maxf(p_cell, 0.001)
+		for s in maxi(points.size() - 1, 0):
+			var a := points[s]
+			var b := points[s + 1]
+			var x0 := int(floor(minf(a.x, b.x) / cell))
+			var x1 := int(floor(maxf(a.x, b.x) / cell))
+			var z0 := int(floor(minf(a.z, b.z) / cell))
+			var z1 := int(floor(maxf(a.z, b.z) / cell))
+			for bz in range(z0, z1 + 1):
+				for bx in range(x0, x1 + 1):
+					var key := Vector2i(bx, bz)
+					var list: PackedInt32Array = buckets.get(key, PackedInt32Array())
+					list.append(s)
+					buckets[key] = list
+
+	## Distance and interpolated elevation of the nearest point on the line, like
+	## [method polyline_nearest]. Returns `[cell, 0.0]` when nothing is within one bucket cell.
+	func nearest(wx: float, wz: float) -> Vector2:
+		var bx := int(floor(wx / cell))
+		var bz := int(floor(wz / cell))
+		var best := INF
+		var best_elev := 0.0
+		for z in range(bz - 1, bz + 2):
+			for x in range(bx - 1, bx + 2):
+				var list = buckets.get(Vector2i(x, z))
+				if list == null:
+					continue
+				for s in list:
+					var a := points[s]
+					var b := points[s + 1]
+					var abx := b.x - a.x
+					var abz := b.z - a.z
+					var len_sq := abx * abx + abz * abz
+					var t := 0.0
+					if len_sq > 1e-12:
+						t = clampf(((wx - a.x) * abx + (wz - a.z) * abz) / len_sq, 0.0, 1.0)
+					var px := a.x + abx * t - wx
+					var pz := a.z + abz * t - wz
+					var d := sqrt(px * px + pz * pz)
+					if d < best:
+						best = d
+						best_elev = lerpf(a.y, b.y, t)
+		if best == INF:
+			return Vector2(cell, 0.0)
+		return Vector2(best, best_elev)
+
+## Cached [PolylineIndex] for a polyline. Scatter re-creates its mask snapshots per chunk, so the
+## index has to outlive one snapshot or it would be rebuilt 1024 times per rebuild.
+static var _polyline_index_cache: Dictionary = {}
+
+static func polyline_index(points: PackedVector3Array, cell: float) -> PolylineIndex:
+	if points.size() < 2:
+		return PolylineIndex.new(points, cell)
+	# `PackedVector3Array` has no `hash()`, so the key is the endpoints plus the size: a polyline that
+	# moves keeps at least one of them.
+	var key := "%d|%.3f|%.3f|%.3f|%.3f|%.3f|%.3f|%.2f" % [
+		points.size(), points[0].x, points[0].z, points[points.size() - 1].x,
+		points[points.size() - 1].z, points[points.size() / 2].x, points[points.size() / 2].z, cell]
+	var cached = _polyline_index_cache.get(key)
+	if cached != null:
+		return cached
+	if _polyline_index_cache.size() > 8:
+		_polyline_index_cache.clear()
+	var index := PolylineIndex.new(points, cell)
+	_polyline_index_cache[key] = index
+	return index

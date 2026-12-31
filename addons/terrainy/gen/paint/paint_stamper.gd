@@ -20,6 +20,22 @@ const PaintKind = TerrainPaintLayer.PaintKind
 
 const STAMP_STRIDE: int = 8
 const LUT_SIZE: int = 64
+## Falloff quadrature over a paint pixel's footprint (IX28). A brush smaller than a pixel used to be
+## evaluated at the pixel CENTRE alone, so its whole energy landed in whichever pixel centre happened
+## to be inside the radius: radius 0.2 m on 0.25 m pixels painted 1 px at full strength when centred
+## on a pixel and 3 px at ~0.2 strength 0.1 m off it. Below [constant SUBPIXEL_FULL_PX] pixels of
+## radius the falloff is the MEAN over an N x N subsample grid of the pixel, blended linearly to the
+## centre sample by [constant SUBPIXEL_OFF_PX], so the deposited energy is continuous in the brush
+## centre and in the radius. Only sub-pixel brushes take the N^2 path; from 3 px up nothing changes.
+const SUBPIXEL_FULL_PX: float = 1.0
+const SUBPIXEL_OFF_PX: float = 3.0
+## 8x8 midpoint samples per pixel. Only sub-3-px brushes take this path, so their stamp rect is at
+## most ~6 px wide (<= 36 px per stamp, 64 samples each) - the cost is a rounding error next to the
+## per-stamp rect bookkeeping, and it keeps the boundary estimate within a few percent of the disc's
+## true area.
+const SUBPIXEL_STEPS: int = 8
+## Half the diagonal of a paint pixel: how far a footprint reaches past its centre.
+const PIXEL_HALF_DIAGONAL: float = 0.70710678
 
 ## Pack stamps into the shared flat layout. Returns {"stamps": PackedFloat32Array, "luts": PackedFloat32Array}.
 static func pack(stamps: Array) -> Dictionary:
@@ -53,6 +69,37 @@ static func lut_sample(luts: PackedFloat32Array, index: int, x: float) -> float:
 		return luts[base + LUT_SIZE - 1]
 	return lerpf(luts[base + i], luts[base + i + 1], f - i)
 
+## How much of a stamp's falloff is taken as the MEAN over the paint pixel's footprint instead of at
+## its centre: 1 at or below one pixel of radius, 0 from [constant SUBPIXEL_OFF_PX] pixels up, linear
+## between (so the brush radius stays continuous too). 0 for every ordinary brush.
+static func subpixel_blend(radius: float, px: float) -> float:
+	if radius <= 0.0 or px <= 0.0:
+		return 0.0
+	var ratio := radius / px
+	if ratio >= SUBPIXEL_OFF_PX:
+		return 0.0
+	return clampf((SUBPIXEL_OFF_PX - ratio) / (SUBPIXEL_OFF_PX - SUBPIXEL_FULL_PX), 0.0, 1.0)
+
+## The stamp's falloff at one paint pixel: the LUT at [param dist] (centre sample) blended with the
+## mean of the LUT over the pixel footprint. [param dx] / [param dz] are the offset from the brush
+## centre to the pixel CENTRE, [param px] the paint pixel size in metres.
+static func falloff_at(luts: PackedFloat32Array, lut_index: int, dx: float, dz: float,
+		dist: float, radius: float, px: float, blend: float) -> float:
+	var centre := lut_sample(luts, lut_index, 1.0 - dist / radius) if dist < radius else 0.0
+	if blend <= 0.0:
+		return centre
+	var step := px / float(SUBPIXEL_STEPS)
+	var origin := -0.5 * px + 0.5 * step
+	var acc := 0.0
+	for sy in SUBPIXEL_STEPS:
+		var sz := dz + origin + float(sy) * step
+		for sx in SUBPIXEL_STEPS:
+			var sxw := dx + origin + float(sx) * step
+			var d := sqrt(sxw * sxw + sz * sz)
+			if d < radius:
+				acc += lut_sample(luts, lut_index, 1.0 - d / radius)
+	return lerpf(centre, acc / float(SUBPIXEL_STEPS * SUBPIXEL_STEPS), blend)
+
 ## Paint pixel rect touched by [param stamps] on a layer of [param grid] px over [param world].
 static func stamps_rect(stamps: Array, world: Rect2, grid: int) -> Rect2i:
 	var px := world.size.x / float(grid)
@@ -70,23 +117,10 @@ static func stamps_rect(stamps: Array, world: Rect2, grid: int) -> Rect2i:
 
 ## Read the layer channels of [param rect] as float buffers {"value", "coverage"}.
 static func read_buffers(image: Image, kind: int, rect: Rect2i) -> Dictionary:
-	var region := image.get_region(rect)
-	var value := PackedFloat32Array()
-	var coverage := PackedFloat32Array()
-	match kind:
-		PaintKind.HEIGHT_DELTA:
-			value = region.get_data().to_float32_array()
-		PaintKind.HEIGHT_ABSOLUTE:
-			var rg := region.get_data().to_float32_array()
-			value.resize(rg.size() / 2)
-			coverage.resize(rg.size() / 2)
-			for i in value.size():
-				value[i] = rg[i * 2]
-				coverage[i] = rg[i * 2 + 1]
-		_:
-			region.convert(Image.FORMAT_RF)
-			value = region.get_data().to_float32_array()
-	return {"value": value, "coverage": coverage}
+	if not rect.has_area():
+		return {"value": PackedFloat32Array(), "coverage": PackedFloat32Array()}
+	var channels := TerrainPaintLayer.channels_of(image, kind, rect)
+	return {"value": channels[0], "coverage": channels[1] if channels.size() > 1 else PackedFloat32Array()}
 
 ## Write float buffers back into the layer image (weight kinds are quantized to R8).
 static func write_buffers(image: Image, kind: int, rect: Rect2i, value: PackedFloat32Array, coverage: PackedFloat32Array) -> void:
@@ -95,12 +129,7 @@ static func write_buffers(image: Image, kind: int, rect: Rect2i, value: PackedFl
 		PaintKind.HEIGHT_DELTA:
 			region = Image.create_from_data(rect.size.x, rect.size.y, false, Image.FORMAT_RF, value.to_byte_array())
 		PaintKind.HEIGHT_ABSOLUTE:
-			var rg := PackedFloat32Array()
-			rg.resize(value.size() * 2)
-			for i in value.size():
-				rg[i * 2] = value[i]
-				rg[i * 2 + 1] = coverage[i]
-			region = Image.create_from_data(rect.size.x, rect.size.y, false, Image.FORMAT_RGF, rg.to_byte_array())
+			region = TerrainPaintLayer.absolute_image(rect.size, value, coverage)
 		_:
 			var bytes := PackedByteArray()
 			bytes.resize(value.size())
@@ -171,9 +200,12 @@ static func apply_buffers(kind: int, rect: Rect2i, world: Rect2, grid: int, opac
 				var dz := wz - stamps[b + 2]
 				var radius := stamps[b + 3]
 				var dist := sqrt(dx * dx + dz * dz)
-				if dist >= radius:
+				# A sub-pixel brush reaches into a pixel whose centre is outside its radius: the
+				# footprint can still overlap the disc (IX28).
+				var blend := subpixel_blend(radius, px)
+				if dist >= radius + px * PIXEL_HALF_DIAGONAL * blend:
 					continue
-				var f := lut_sample(luts, int(stamps[b + 7]), 1.0 - dist / radius)
+				var f := falloff_at(luts, int(stamps[b + 7]), dx, dz, dist, radius, px, blend)
 				var amount := stamps[b + 4] * f
 				if amount == 0.0:
 					continue

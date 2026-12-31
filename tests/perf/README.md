@@ -54,8 +54,8 @@ framing (e.g. 4 km per side), change `SCALES` in `benchmark.gd` — it is one en
 ## Headless caveat
 
 `--headless` provides **no RenderingDevice** (`RenderingServer.get_rendering_device() == null`),
-so every GPU path is unavailable. Both scripts force the `use_gpu_*` flags off rather than leaving
-them to fall back silently, so the numbers are honestly labelled **CPU worst case**: they are not
+so GPU painting is unavailable. Both scripts force `use_gpu_paint` off rather than leaving
+it to fall back silently, so the numbers are honestly labelled **CPU worst case**: they are not
 what the editor does with a GPU, and any GPU-vs-CPU claim has to be measured in the editor.
 
 ## Ambient warnings are expected
@@ -88,7 +88,7 @@ Measured on a CPU-only headless run (Godot 4.7.2, Windows, this project's dev ma
 
 - Scatter placement and `MultiMesh` building (needs a prop scene; separate cost).
 - Navigation baking (deliberately off in the fixtures — it is debounced and per-chunk).
-- Every GPU path (needs a real RenderingDevice).
+- GPU painting (needs a real RenderingDevice).
 - Exported-build behaviour and load cost of a large `.tpaint` bundle.
 
 ## Reference numbers

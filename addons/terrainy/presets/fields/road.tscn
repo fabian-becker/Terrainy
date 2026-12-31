@@ -1,0 +1,26 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://addons/terrainy/gen/field_node.gd" id="1_iiyfo"]
+
+[sub_resource type="Curve" id="Curve_q2c32"]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(0.3, 1), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="Curve3D" id="Curve3D_35j3x"]
+_data = {
+"points": PackedVector3Array(-10, 0, -1.3333334, 10, 0, 1.3333334, -60, 0, 0, -20, 0, 0, 20, 0, 0, 0, 0, 8, -10, 0, 1.3333334, 10, 0, -1.3333334, 60, 0, 0),
+"tilts": PackedFloat32Array(0, 0, 0)
+}
+point_count = 3
+
+[node name="Road" type="Node3D" unique_id=824669649]
+script = ExtResource("1_iiyfo")
+domain_kind = 1
+domain_width = 7.0
+domain_falloff = SubResource("Curve_q2c32")
+profile_height = 0.0
+elevation_origin = 1
+blend_mode = 6
+
+[node name="Route" type="Path3D" parent="." unique_id=92918163]
+curve = SubResource("Curve3D_35j3x")

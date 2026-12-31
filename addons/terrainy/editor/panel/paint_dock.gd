@@ -39,10 +39,12 @@ var _layers_content: VBoxContainer
 var _ops: Dictionary = {}
 var _radius: SpinBox
 var _strength: SpinBox
+var _opacity: SpinBox
 var _height_scale: SpinBox
 var _absolute: CheckBox
 var _absolute_height: SpinBox
 var _texture: OptionButton
+var _texture_row: HBoxContainer
 var _erase_texture: CheckBox
 var _falloff: EditorResourcePicker
 ## Texture thumbnails keyed by source texture instance / swatch color + size.
@@ -168,10 +170,18 @@ func _build_brush_section() -> void:
 
 	_radius = _spin("Radius (m)", 0.5, 512.0, 0.1, func(v): brush.radius = v,
 		"Brush radius in meters. [ and ] change it from the viewport.")
-	_strength = _spin("Strength", 0.0, 1.0, 0.01, func(v): brush.strength = v,
-		"How strongly each stamp applies.")
+	_strength = _spin("Strength (per stamp)", 0.0, 1.0, 0.01, func(v): brush.strength = v,
+		"Per-stamp multiplier: the value each stamp stores is strength x height per stamp (m). It is "
+		+ "applied once per stamp, on top of the layer's own opacity.")
+	# The layer's own opacity is the setting that halves the SURFACE: the height stage scales the
+	# stored stroke by it, so (strength 1.0, layer 0.5) and (strength 0.5, layer 1.0) look alike on
+	# the terrain and store values 2x apart. The brush product was the only one shown, which made two
+	# controls that both read "half" indistinguishable (IX35).
+	_opacity = _spin("Layer opacity", 0.0, 1.0, 0.01, func(v): _set_layer_opacity(v),
+		"Opacity of the selected paint layer: the height stage multiplies the stored stroke by it, so "
+		+ "0.5 halves the surface it moves. This is the layer's setting, not the brush's.")
 	_height_scale = _spin("Height per stamp (m)", 0.01, 50.0, 0.01, func(v): brush.height_scale = v,
-		"Meters added per stamp at Strength 1.")
+		"Meters added per stamp at Strength 1 (already multiplied into each stamp).")
 
 	var abs_row := HBoxContainer.new()
 	abs_row.add_theme_constant_override("separation", 8)
@@ -216,7 +226,7 @@ func _build_brush_section() -> void:
 		# Redraw the cursor overlay now so the erase ring/label switches without a mouse move.
 		brush.changed.emit())
 	texture_row.add_child(_erase_texture)
-	_add_control_row("Texture", texture_row, true, "Texture layer painted by the Texture op.")
+	_texture_row = _add_control_row("Texture", texture_row, true, "Texture layer painted by the Texture op.")
 
 	_falloff = EditorResourcePicker.new()
 	_falloff.base_type = "Curve"
@@ -292,7 +302,7 @@ func _build_layers_section() -> void:
 	_layers_content.add_child(_layers_empty)
 
 ## Label + control row, matching the editor inspector's label-left/control-right rhythm.
-func _add_control_row(label_text: String, control: Control, expand_control: bool, tip: String = "") -> void:
+func _add_control_row(label_text: String, control: Control, expand_control: bool, tip: String = "") -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	var l := Label.new()
@@ -306,6 +316,7 @@ func _add_control_row(label_text: String, control: Control, expand_control: bool
 	control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(control)
 	_brush_content.add_child(row)
+	return row
 
 func _spin(label_text: String, lo: float, hi: float, step: float, cb: Callable, tip: String = "") -> SpinBox:
 	var s := SpinBox.new()
@@ -322,6 +333,45 @@ func _on_absolute_toggled(on: bool) -> void:
 	brush.use_absolute = on
 	_absolute_height.editable = on
 
+## Write the selected paint layer's opacity - exactly what the "Layer opacity" spin calls.
+##
+## Static on purpose: the dock itself needs the editor theme and an EditorResourcePicker, so this is
+## the seam a headless test can drive. Returns true when the layer's value actually changed (the
+## setter bumps the revision and asks for a rebuild; an unchanged value is a no-op, IX35).
+static func apply_layer_opacity(target: TerrainPaintLayer, value: float) -> bool:
+	if target == null or not is_instance_valid(target):
+		return false
+	var wanted := clampf(value, 0.0, 1.0)
+	if is_equal_approx(target.opacity, wanted):
+		return false
+	target.opacity = wanted
+	return true
+
+## The layer the opacity control belongs to: the brush's active paint layer while it lives under the
+## edited generator, else the layer selected in the stack.
+func _opacity_target() -> TerrainPaintLayer:
+	if brush != null:
+		var active = brush.layer
+		if active is TerrainPaintLayer and is_instance_valid(active) and _has_generator() \
+				and active.get_parent() == generator:
+			return active
+	return _selected_layer()
+
+func _set_layer_opacity(value: float) -> void:
+	if not apply_layer_opacity(_opacity_target(), value):
+		return
+	# Redraw the cursor overlay now, so the panel and the label agree without a mouse move.
+	if brush != null:
+		brush.changed.emit()
+
+## Follow the active layer: the opacity control is disabled while there is nothing to write.
+func _sync_opacity() -> void:
+	if _opacity == null:
+		return
+	var target := _opacity_target()
+	_opacity.set_value_no_signal(target.opacity if target != null else 1.0)
+	_opacity.get_parent().visible = target != null
+
 func _on_texture_selected(index: int) -> void:
 	var id := _texture.get_item_id(index)
 	if id < 0:
@@ -334,14 +384,19 @@ func _on_layer_selected() -> void:
 	brush.layer = layer
 	if layer:
 		EditorInterface.inspect_object(layer)
+	_sync_opacity()
 	_update_actions()
 
 func _sync_from_brush() -> void:
 	if brush == null or _radius == null:
 		return
+	_height_scale.get_parent().visible = brush.op in [StrokeOp.RAISE, StrokeOp.LOWER, StrokeOp.STAMP_NOISE]
+	_absolute.get_parent().visible = brush.op == StrokeOp.FLATTEN
+	_texture_row.visible = brush.op == StrokeOp.TEXTURE
 	_radius.set_value_no_signal(brush.radius)
 	_strength.set_value_no_signal(brush.strength)
 	_height_scale.set_value_no_signal(brush.height_scale)
+	_sync_opacity()
 	_absolute.set_pressed_no_signal(brush.use_absolute)
 	_absolute_height.set_value_no_signal(brush.absolute_height)
 	_absolute_height.editable = brush.use_absolute
@@ -383,9 +438,17 @@ func refresh() -> void:
 		_title.remove_theme_color_override("font_color")
 	else:
 		_title.add_theme_color_override("font_color", _muted_color())
+	# Restoring the active row is not a click. Inspecting it during TreeItem.select()
+	# can re-enter refresh and free the row Godot is still selecting.
+	var blocked := _layers.is_blocking_signals()
+	_layers.set_block_signals(true)
 	_rebuild_layers(has_gen)
+	_layers.set_block_signals(blocked)
 	_rebuild_texture_options(has_gen)
 	_update_empty_state()
+	# The layer's opacity can change from the inspector while this panel shows it: re-read it
+	# whenever the model moves, so the spin never disagrees with the layer it edits (IX35).
+	_sync_opacity()
 
 func _rebuild_layers(has_gen: bool) -> void:
 	_layers.clear()
@@ -554,7 +617,7 @@ func _update_empty_state() -> void:
 	if not has_gen:
 		_layers_empty_label.text = "Select a TerrainGenerator in the scene tree to edit paint layers."
 	else:
-		_layers_empty_label.text = "No paint layers yet.\nUse Add Layer to start painting."
+		_layers_empty_label.text = "Choose Raise and paint on the terrain.\nYour first stroke creates a layer."
 	_update_actions()
 
 func _update_actions() -> void:

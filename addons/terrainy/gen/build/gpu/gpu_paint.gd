@@ -1,8 +1,8 @@
 @tool
 extends RefCounted
 
-## GPU paint path: `paint_apply` (stamp lists -> layer rect) and `paint_control` (TEXTURE paint
-## -> weight planes). Inputs are gathered exactly like the CPU twin (PaintStamper), so both
+## GPU paint path: `paint_apply` (stamp lists -> layer rect), 10 to 100 times faster than the CPU
+## twin for brushes above 16 m. Inputs are gathered exactly like the CPU twin (PaintStamper), so both
 ## paths consume identical buffers; only the stroke rect is read back (never per frame of the
 ## whole layer).
 
@@ -10,10 +10,8 @@ const GpuKernel = preload("res://addons/terrainy/gen/build/gpu/gpu_kernel.gd")
 const GpuDevice = preload("res://addons/terrainy/gen/build/gpu/gpu_device.gd")
 const PaintStamper = preload("res://addons/terrainy/gen/paint/paint_stamper.gd")
 const APPLY_SHADER := "res://addons/terrainy/shaders/paint_apply.glsl"
-const CONTROL_SHADER := "res://addons/terrainy/shaders/paint_control.glsl"
 
 static var _apply = null
-static var _control = null
 static var _failed: bool = false
 
 static func is_available() -> bool:
@@ -24,10 +22,8 @@ static func is_available() -> bool:
 	if OS.get_thread_caller_id() != OS.get_main_thread_id() or not GpuDevice.is_available():
 		return false
 	_apply = GpuKernel.new(APPLY_SHADER)
-	_control = GpuKernel.new(CONTROL_SHADER)
-	if not _apply.is_ok() or not _control.is_ok():
+	if not _apply.is_ok():
 		_apply = null
-		_control = null
 		_failed = true
 		return false
 	return true
@@ -82,27 +78,6 @@ func apply_to_layer(layer, stamps: Array, world: Rect2, height_at: Callable) -> 
 	PaintStamper.write_buffers(image, layer.kind, rect, bufs["value"], cov)
 	layer.content_rect = rect if not layer.has_data() else layer.content_rect.merge(rect)
 	return rect
-
-## Fold one TEXTURE layer into claim buffers (layer-major). Returns false when unavailable.
-static func combine_claims(claims: Array, paint: PackedFloat32Array, target_layer: int) -> bool:
-	if not is_available() or claims.is_empty():
-		return false
-	var count := paint.size()
-	var packed := PackedFloat32Array()
-	for c in claims:
-		packed.append_array(c)
-	var out: Array = _control.run([packed.to_byte_array(), paint.to_byte_array(),
-		GpuKernel.ints([count, claims.size(), target_layer])],
-		Vector3i(int(ceil(count / 64.0)), 1, 1), PackedInt32Array([0]))
-	if out.is_empty():
-		return false
-	var result := (out[0] as PackedByteArray).to_float32_array()
-	for j in claims.size():
-		var dst: PackedFloat32Array = claims[j]
-		var part := result.slice(j * count, (j + 1) * count)
-		for i in count:
-			dst[i] = part[i]
-	return true
 
 static func _zeros(n: int) -> PackedFloat32Array:
 	var z := PackedFloat32Array()

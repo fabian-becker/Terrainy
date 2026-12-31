@@ -1,0 +1,11 @@
+seed = 743
+patch = fbm(7, 5)
+tuft = fbm(26, 4)
+leaf = fbm(93, 3)
+brush = smoothstep(0.31, 0.66, 0.48*patch + 0.35*tuft + 0.17*leaf)
+sprig = max(scratches(49, 0.07, 32), scratches(64, 0.086, 136))
+soil = mix("#514c34","#85724b",tuft)
+needles = mix("#164535","#698944",clamp(0.46*tuft+0.65*leaf))
+ground = mix(soil,needles,clamp(brush*0.84+0.25)) + (leaf-0.5)*0.11
+h = 0.27*brush + 0.27*tuft + 0.29*leaf + 0.08*sprig
+pbr(albedo=mix(ground,"#a5ad59",sprig*brush*0.53),height=h,roughness=0.93-0.13*brush*leaf,strength=0.014)

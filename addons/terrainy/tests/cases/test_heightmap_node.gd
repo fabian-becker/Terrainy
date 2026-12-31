@@ -4,7 +4,7 @@ extends "res://addons/terrainy/tests/framework/test_case.gd"
 
 func _global_hm() -> TerrainHeightmapNode:
 	var hm := TerrainHeightmapNode.new()
-	hm.domain_kind = TerrainTypes.DomainKind.GLOBAL
+	hm.domain_kind = TerrainTypes.DomainKind.WHOLE_TERRAIN
 	hm.blend_mode = TerrainTypes.BlendMode.REPLACE
 	return hm
 

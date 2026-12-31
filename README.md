@@ -1,273 +1,337 @@
 ![Terrainy Logo](logo.png)
 
-A hybrid node-based and spatial terrain editor for Godot 4 with live preview and blending capabilities.
+**Draw landforms in Godot and keep them editable.** Drag out a mountain, trace a road
+across it, then move the mountain or reroute the road without sculpting the level again.
+Keep the editable scene or bake a standalone scene with meshes and collision.
 
-> **Terrainy 2** (configuration-driven fields, paint layers, `TerrainyAPI`) is the current
-> version in `addons/terrainy` — see [docs/terrainy2/README.md](docs/terrainy2/README.md).
-> The 0.x feature descriptions below are kept for migration reference; see
-> [the migration table](docs/terrainy2/coexistence.md) for how nodes map to 2.0.
+![Juniper Pass: a winding mountain trail and meltwater river above a small wooded island](docs/terrainy2/juniper_pass.png)
 
-## Features
-
-- **Spatial Workflow**: Create terrain by placing and positioning feature nodes directly in the 3D viewport
-- **Live Preview**: Real-time terrain updates as you modify features
-- **Node-Based Composition**: Combine multiple terrain features using a hierarchical node structure
-- **Rich Feature Library**: Includes primitives, gradients, landscapes, and noise-based terrain generation
-
-### Terrain Features
-
-**Primitives**
-
-- Hills, Mountains, Volcanoes
-- Craters and Islands
-
-**Gradients**
-
-- Radial and Linear gradients
-- Cone and Hemisphere shapes
-
-**Landscapes**
-
-- Mountain Ranges
-- Canyons
-- Dune Seas
-
-**Procedural**
-
-- Perlin Noise
-- Voronoi patterns
-
-**Object Scattering**
-
-- Scatter packed scenes (grass, trees, props, buildings) after terrain generation
-- Deterministic placement with seed, density, and transform variation controls
-- Optional AABB overlap rejection
-- Scope-aware placement:
-  - If `ScatterNode` is child of a terrain feature, placement is constrained to the parent feature influence area
-  - If `ScatterNode` is direct child of `TerrainComposer`, placement uses the full terrain area
-
-**Surface Control**
-
-- `TextureAreaNode` repaints a texture layer over its influence area and nothing else: it has no height, so it never moves the terrain
-- Every feature node carries `Surface Contributions` (`TerrainSurfaceContribution` resources), so a `RoadNode` can lay grit along its corridor or a feature can suppress grass where it sits
-- See [Surface Contributions](#surface-contributions)
-
-### Terrain Modifiers
-
-All terrain features support modifiers that can be applied to adjust their appearance:
-
-**Smoothing**
-
-- **None**: No smoothing applied (default)
-- **Light**: Subtle smoothing for reducing sharp edges
-- **Medium**: Balanced smoothing for most use cases
-- **Heavy**: Strong smoothing for very rounded terrain
-
-Smoothing is particularly useful for reducing the spikiness of procedural terrain like mountains and noise patterns. Adjust the `smoothing_radius` to control the area of influence.
-
-**Terracing**
-
-- Creates stepped, layered terrain effects
-- Adjust `terrace_levels` for the number of steps
-- Control `terrace_smoothness` for hard edges vs smooth transitions
-
-**Height Clamping**
-
-- Limit minimum and/or maximum height values
-- Useful for creating plateaus or preventing extreme elevation changes
-
-### Compositional Terrain
-
-Since the compositional redesign, features compose hierarchically instead of blending as a flat list:
-
-**Groups** — Add a `TerrainGroupNode` and set child features to `Contribute` scope. The group composes its children into one internal landform (blended inside the group), which then blends into the terrain as a single feature. Children default to `Independent`, so existing scenes keep their behaviour exactly. Switching a child's `composition_scope` at runtime (or moving a child in or out of a group) is picked up automatically: the composer notices that its composition plan no longer matches the tree and rescans before the next rebuild.
-
-**Modifier nodes** — `SmoothingModifier`, `TerracingModifier`, `HeightClampModifier`, `RemapRangeModifier` and `FlattenModifier` are scene-tree children placed under the feature or group they modify. Scene order (top to bottom) is the application order — reorder children in the scene dock to reorder the stack. `evaluation_space` controls WHAT they apply to: the owner's own heightmap (`Local`), the group's composited output (`Group`) or the final terrain after all composition (`World` — the world pass runs in scene order on the finished map, so constraints like "this region sits at elevation 40" hold no matter what the features did).
-
-**Masks** — `ShapeMaskNode` (analytic circle/rectangle/ellipse with falloff) and `TextureMaskNode` (red-channel texture) are pure weight fields. Reference one from a modifier's `mask` NodePath: the modifier applies only where its own influence AND the mask overlap. `invert` flips a mask to protect an area instead.
-
-**Paths** — `RoadNode` and `RiverNode` follow the `Curve3D` of a `Path3D` child node through the terrain (add the child and edit its curve in the viewport — there is no inspector curve export). The corridor width, `edge_falloff` banks and the curve's baked elevation profile define the shape: a road pins the terrain to the curve height, a river carves its bed `depth` units below it. Both use the `Replace` blend mode, which moves the terrain toward the path surface instead of adding to it.
-
-**Presets & preview** — Save any feature subtree as a `TerrainPreset` resource (packed scene + default transform) and instantiate it under a composer. `preview_isolate_node` on the composer temporarily previews only one subtree — everything else renders flat — for quick inspection of a single landform; clear it to restore the full terrain.
+> This README describes **Terrainy 2** (`addons/terrainy`, 2.0.0-dev). Terrainy 0.x scenes do not
+> load in 2.0; see [migrating from 0.x](docs/terrainy2/coexistence.md).
 
 ## Installation
 
-1. Copy the `addons/terrainy` folder to your Godot project's `addons` directory
-2. Enable the plugin in Project Settings → Plugins
+1. From a checkout, run `python tools/package_plugin.py` and extract `dist/terrainy.zip` into
+   your Godot project root. This packages the plugin and presets without the demo or tests.
+   For a manual install, copy `addons/terrainy` and omit its `demo/` and `tests/` folders.
+2. Enable **Terrainy** in *Project Settings → Plugins*.
 
-## Usage
+The development project and CI use Godot 4.8; earlier versions are not covered by CI.
 
-1. Add a `TerrainComposer` node to your scene
-2. Add `TerrainFeatureNode` children (or any of the specific feature types)
-3. Position and configure the features in the 3D viewport
-4. The terrain mesh will automatically update with your changes
+## Explore Juniper Pass
 
-## Quickstart Tutorial (Editor Preview)
+Open this checkout in Godot and press **F5**. Use **1 / 2 / 3** for the island overview,
+pass road and river gorge. Drag with the left mouse button to orbit, scroll to zoom, and
+press **H** to toggle the controls hint.
 
-1. Create a new 3D scene and add a `TerrainComposer`.
-2. Add a `HillNode` (or any feature) as a child of the composer.
-3. Move/scale the feature using the gizmos to see live updates.
-4. If updates lag during heavy edits, toggle `Auto Update` off, tweak, then press **Rebuild Terrain**.
+Open [demo.tscn](addons/terrainy/demo/demo.tscn) to edit the 320 m landscape.
+Try widening **Pass road**, moving **Pine island**, or reshaping **West summit**. All six
+landforms are ordinary editable fields. The lake is a separate demo mesh and shader, not a
+water system required by the plugin.
 
-### GPU Acceleration
+The seven [Juniper Pass materials](addons/terrainy/demo/juniper/) each include their
+Textura source (`material.tex`) and seamless 512 × 512 albedo, normal and roughness maps.
+The trail material belongs to **Pass road**, so the texture follows edits to its route.
 
-Terrainy uses compute shaders whenever a `RenderingDevice` is available (Forward+ / Mobile). Three switches on `TerrainComposer` control it:
+## Your first terrain in five minutes
 
-- **Use GPU Composition** — blends feature heightmaps and applies modifiers (smoothing/terracing/clamping) on the GPU
-- **Use GPU Feature Evaluation** — evaluates the *shape* of feature nodes with compute kernels. Feature types without noise (hills, mountains, craters, volcanoes, islands, shapes, gradients, heightmaps) match the CPU result exactly; noise-based features are always evaluated on the CPU, so the preview and the bake agree
+1. Open a 3D scene and choose **Terrainy → Create Terrain** in the 3D toolbar.
+   This adds a flat 256 m × 256 m terrain with 1 m cells. **Create Terrain with Base** starts it
+   on *Gentle*, *Rolling* or *Rocky* ground or on a *Heightmap…* instead: one more node, **Base**,
+   that covers the whole terrain. It is selected, so its **Noise stack** is in the Inspector.
+2. Choose **Draw… → Hill** (or press **Shift+1**). Drag from the centre outwards: the hill
+   rises under the pointer as real terrain. Hold **Shift** and scroll to adjust the height.
+   Release to place it, then drag out the next one; the tool stays active.
+3. Press **Shift+4** for **Road**. Click points on the ground, use **Shift+wheel** to adjust the
+   width, then **double-click** or **right-click** to finish. Right-click again to put the tool away.
+4. Point at a landform and drag it to move it. **Shift+wheel** changes its height,
+   **Ctrl+wheel** its size. Click it to select it and reshape it with its handles.
+   Save this scene to keep editing. **Bake to Scene** writes a separate static copy for use
+   without Terrainy.
 
-All GPU paths fall back to the CPU automatically when a feature cannot be evaluated on the GPU (mask textures, noise-based features, allocation failures), so enabling a switch never breaks a terrain.
+### Draw in the viewport
 
-### Editing and Rebuilds
+Select the generator or any of its children to show **Draw…**, **Bake to Scene** and **More…**.
+If something else is selected, the **Terrainy** menu lists the terrains in your scene.
+Each placement adds an editable node under the generator. **Undo** removes the finished
+feature in one step.
 
-Editing a feature — dragging a feature's inspector value, a `Path3D` child's curve, or a modifier — queues a rebuild, so a drag that changes several parameters costs one rebuild instead of one per edit. Each rebuild composes the heightmap and then regenerates **only the chunks the edit can affect**, taken from the feature's world-space influence bounds. Editing the far end of a long road therefore rebuilds the chunks along that road, not the whole terrain.
+A tool stays active after each placement, so several hills or roads need one trip to the
+menu. **Shift+1 … Shift+6** pick Hill, Mountain, Island, Road, River and Canyon; the key of
+the active tool puts it away. **Esc** or a **right-click** drops the shape in progress, and
+with nothing in progress leaves the tool. A right-drag is still the editor's free look.
 
-The compose itself always runs over the full grid, so on a large terrain a rebuild is still a multi-second, main-thread operation on the CPU — that is what the GPU composition switch and `chunk_apply_budget_ms` are for. `debug_logging` on the composer prints a one-line timing summary of every rebuild. Roads and rivers are the cheap case: both their influence map and their heightmap are rasterised along the curve's corridor instead of scanned over the whole grid, so a `Path3D` curve edit is dominated by the full-grid blend, not by the path.
+**Draw…** is one list, sorted by what a tool is for: **Landform** (Hill, Mountain, Island),
+**Path** (Road, River, Canyon), **Sculpt** (Smooth, Roughen, Flatten) and **Cut/Place** (Hole, Scatter). Hover an item for a one-line description.
 
-### Compatibility Renderer Note
+A landform or path is real terrain while you draw it, not an outline: a landform is
+composed while you drag, a route from its second point on. The other tools show their
+outline. Nothing enters the scene or the undo history until you finish.
 
-If you are using the Compatibility renderer (or running headless), GPU composition/modifiers are automatically disabled and the plugin falls back to CPU. This prevents editor freezes but may be slower.
+A new node goes into its place in the stack, not to the end of it, so the order of drawing does
+not change the result: above the Base (if the terrain has one) come the landforms, then the
+Sculpt modifiers, then paths, then Flatten pads, then holes and scatter. A hill drawn after a
+road leaves the road alone, a Smooth does not blur it, and a pad stays flat when a road is drawn
+across it later. The hint line says so (*placed below Road*). This only decides where a new node
+starts: nodes already in the scene never move,
+and the scene tree stays the order of composition, so drag a node in the Scene dock to change it.
 
-### Headless and Server Builds
+- **Hill, Mountain, Island:** drag a footprint, then release. Once placed, pull the peak,
+  resize the footprint or drag the inner edge to adjust falloff.
+- **Road, River, Canyon:** click to extend a path. **Backspace** removes the last point;
+  **double-click**, **right-click**, **Enter** or **Finish** commits it. Drag either edge at the midpoint to resize the whole
+  route. Roads and rivers follow the clicked elevations: lift the raised pins in an angled
+  view to change grade. Pull the canyon's middle handle down to deepen the cut. Select the
+  **Route** child to edit bends. These tools shape the ground, not asphalt or water meshes.
 
-When terrain is cooked before shipping (baking, dedicated servers, export tools), consider:
+### Grab a landform
 
-- **`Use Multithreading`** — leave it off for headless/`--headless` runs. Chunk meshes are then built synchronously on the calling thread. A worker thread still busy when the node leaves the tree makes `_exit_tree()` wait up to 5 seconds before forcing the exit (with a warning), which is easy to hit in short-lived headless processes
-- **`Chunk Apply Budget`** — main-thread milliseconds a frame may spend applying finished chunk meshes and collision shapes (default 8 ms). Worker results are queued and drained over several frames, so a long rebuild no longer blocks the editor in one frame. Set it to `0` for bakes and tools that need everything applied before the call returns
-- **`Collision Quality`** — chunks that contain holes need a `ConcavePolygonShape3D` (trimesh) collision shape, which is the most expensive part of a rebuild, because a physics shape update costs roughly 2 µs per triangle. The preset is a triangle budget per chunk: **Exact** (default) keeps every visual triangle, **Balanced** aims for 65 536, **Fast** for 8 192. Coarser presets use every Nth heightmap sample, so the collision surface no longer follows detail between the samples; the sample step has to divide the chunk resolution evenly, so a preset can overshoot its budget (on a 513² chunk: Balanced → step 2 / ~131k triangles, Fast → step 8 / 8 192 triangles). `Collision Triangle Budget` overrides the preset with an explicit triangle count; chunks without holes always use the cheap `HeightMapShape3D` and ignore both. Setting a collision property only queues the refresh: the shapes are rebuilt over the following frames (or synchronously with `Chunk Apply Budget = 0` + `use_multithreading = false`)
-- **`Generate Navigation Mesh`** — bakes a `NavigationMesh` for the terrain surface and hands it to an internal `NavigationRegion3D` child, so navigation agents can path over the terrain without the project baking it from the chunk meshes itself. See [Navigation](#navigation)
-- **`Debug Logging`** — prints per-rebuild timings, cache hit/miss statistics, which features were evaluated on the GPU vs. the CPU, and a one-line summary of every rebuild (`Rebuild #12 in 431 ms (mesh 210 ms, collision 180 ms) [chunks=16, collision_decimated=4]`)
-- **`Auto Update`** — turn it off and call `rebuild_terrain()` explicitly when driving the terrain from a script
+With no tool active, the terrain itself is the handle. You do not need the scene tree:
 
-## Texture Layers
+- **Point** at a landform to outline it. Where footprints overlap, the smaller one wins, so
+  a road across a mountain or a hill on its flank can be picked.
+- **Click** selects it. **Drag** slides it across the terrain; **Esc** during the drag puts it back.
+- **Shift+wheel** changes its height (a river's depth, a road's width), **Ctrl+wheel** its size.
 
-`TerrainComposer.texture_layers` holds `TerrainTextureLayer` resources (albedo/normal/roughness/metallic/AO). Each layer is projected in **world space from above** and blended by height range and slope range:
+The same works for what you draw on top of landforms: a **Flatten** pad, a **Smooth**, **Roughen**,
+**Terrace**, **Clamp** or **Remap** area, a **Hole** and a **Scatter** patch (one that has a single region mask
+that follows its node). **Ctrl+wheel** sizes the area. **Shift+wheel** changes the one number that
+says how much the node does:
 
-- `uv_scale` / `uv_offset` are in world units per texture tile (e.g. `Vector2(10, 10)` = one texture tile per 10 m)
-- `blend_mode`: **Normal** layers are averaged by their weight, **Add** layers contribute additively, **Multiply** layers modulate (tint/darken) the blended result
-- The material supports up to **32 layers** (`MAX_LAYERS`). Additional layers are ignored and a warning is printed
-- `texture_array_size` (256–8192, default 2048) is the edge length of the `Texture2DArray` that holds the layers. Sources larger than this are downscaled, never upscaled — raise it to keep large source textures crisp, lower it to save VRAM
+| Node | Shift+wheel |
+| --- | --- |
+| Flatten | the height it flattens to, 0.25 m per notch |
+| Smooth | strength (the blur radius stays in the Inspector) |
+| Roughen | roughness: the amount of every noise layer, 6 % per notch |
+| Terrace | step height |
+| Clamp | the ceiling, or the floor when *Use Max* is off |
+| Remap | relief: the output range grows or shrinks around its middle |
+| Hole, Scatter | nothing: the wheel stays the editor's |
 
-### Surface Contributions
+A pad lies on a hill, so both are under the pointer. A click always selects the smaller one, the
+pad. A drag or the wheel also goes to the smaller one, except that a modifier, hole or scatter
+patch never takes them from the node you have selected: select the hill and you can drag it from
+anywhere inside its outline, even under a Smooth that covers nearly all of it. The outline shows
+what a drag would move, and the hint line says so when a click would select something else.
 
-The layers above are global: each layer's weight is an analytic function of world height and slope, so no node can decide what the ground looks like. `surface_contributions` on any feature node closes that gap. It holds `TerrainSurfaceContribution` resources; each one points at a `TerrainTextureLayer` and describes how it is applied:
+Each gesture is one undo step. No keys are taken: **R**, **Del** and **Ctrl+D** stay Godot's.
+The editor's transform gizmo and Terrainy's handles keep priority: a press on either works as
+before. Grabbing pauses while a draw tool or the paint brush is active, and while you edit a
+**Route** path point by point.
 
-- `texture_layer` — the layer to paint. When a feature is accepted, its layers are appended to the **material's** palette, so a node can paint a texture that is not listed in `TerrainComposer.texture_layers`. Such a layer exists only for its contributions: it has no global weight of its own and shows exactly where one of its contributions paints (its own height/slope settings still gate that). Listing the layer in `texture_layers` as well makes it a normal palette layer — it is then shared, and its global height/slope blend also applies outside the contribution
-- `mode`:
-  - **Replace** — the layer claims the surface inside the influence, so a full-strength contribution takes the area over completely (grit over grass) even where the palette's own height/slope blend would give that layer no weight. The claim is settled after the layers are normalized and takes its share from the others, so `strength` fades between the palette's blend (`0`) and the layer alone (`1`). When several contributions claim the same surface they share it in proportion to their strength, so two full-strength `Replace` contributions on one node produce an even mix of their layers instead of an over-bright sum
-  - **Add** — add the contribution's weight on top of the layer's own analytic weight (gravel that also appears wherever the slope suits it)
-  - **Suppress** — fade the layer out, `weight *= 1 - strength * influence` (worn grass on a path)
-- `strength` (0–1), `enabled` and `respect_layer_gate` — scale the contribution, switch it off without deleting it, or let the target layer's own height/slope blend scale it. With `respect_layer_gate` on, the layer only paints where it would apply anyway, which turns a corridor into a surface selector: give two contributions complementary slope ranges (rock on the steep cut, sand on the flat road bed) and each layer takes the parts of the influence its own slope range allows — where neither applies, the palette's blend shows through
+### Edit a route on the terrain
 
-`TextureAreaNode` is the ready-made feature for "this patch has different textures": it contributes no height at all (it is an additive feature with a flat profile, which is by definition a no-op for the height blend) and exists only to carry contributions. Its `Influence Shape`, `Influence Size` and `Edge Falloff` describe the patch that gets repainted, exactly like any other feature's influence.
+Select a **Road**, **River** or any other corridor (the field, not its **Route** child). Every
+route point has a handle on the route itself, next to the raised grade pin:
+
+- **Drag a point** and it slides along the terrain. The terrain is the ground *below* the road,
+  not the cut the road makes, so a point does not sink into its own road.
+- **Ctrl+click** on the route adds a point there; **Ctrl+Shift+click** on a point removes it. A
+  route keeps at least two points.
+- The grade pin still moves a point straight up and down. For bends and tilt, select the
+  **Route** child: Godot's own path editor works as before.
+
+A road or a river holds the heights it was laid with. When the terrain under it moves later (a
+hill is dragged below it, the base noise changes), the route stays where it was and becomes a
+cutting or an embankment. Terrainy tells you: the node gets a scene-tree warning and its outline
+turns orange. Nothing is moved for you. Right-click the node:
+
+- **Drape Route on Terrain** (also a button in the Inspector) lays every point on the ground as it
+  is now. Grades you set by hand are given up for the ground's.
+- **Keep Route as Laid** accepts the route where it is and clears the warning.
+
+Only moving ground counts. A river you graded deep into a hillside, a point you moved, or a road
+you slid somewhere else is your decision and is never flagged.
+
+A terrain without texture layers is shown as plain clay, darker on steep ground, so shapes
+read before you have set up any materials.
+
+### Edit a landform
+
+Select a newly drawn feature or an inserted built-in preset. Its Inspector shows controls
+for that landform: a hill has **Height** and **Radius**, a river has **Width** and **Depth**,
+and a road has **Grade offset** and **Shoulder**. Softness and shoulder percentages measure
+how far the edge blends towards the centre. **Surface** takes a Terrainy texture layer.
+
+**Noise stack** is what makes the shape interesting. Every field has one, and each layer in
+it is a noise you can swap and tune:
+
+- **Style** picks the backing noise: Rolling, Ridged, Banded, Lumpy, Cracked or Plateaus.
+- **Amount** is how far the layer moves the surface, **Size** the distance between features.
+- **Detail** folds in finer copies of the pattern, **Warp** bends it so it looks less regular.
+- **Seed** and the dice button give a different pattern with the same character.
+- **Adds / Scales** chooses whether the layer offsets the surface or exaggerates what is
+  above it in the stack.
+
+**Add noise** appends a layer. Each new one starts finer and weaker than the finest layer
+already there, so a broad Rolling base plus a Ridged layer plus a small Cracked one reads as
+form, structure and detail. Layers apply top to bottom; reorder them with the arrows, untick
+one to mute it, and use **More…** for the full noise resource, stretch, rotation and
+**Save as preset…**.
+
+Switch on **Advanced** to edit the underlying field, curves, masks and layered effects.
+Both views edit the same data as the viewport handles. Custom curves without a
+simple equivalent stay in Advanced. Generic fields and older scenes keep the full Inspector;
+renaming a node never changes its type.
+
+### Sculpt, cut and place
+
+These are in the **Draw…** menu too. Drag an area; adjust it with its handles once placed.
+
+- **Hole / Scatter:** resize the cut or placement area. Replace the scatter placeholder mesh in the Inspector.
+- **Flatten:** a level rectangle (a pad for a building, say) at the height you start on. **Drag** from its centre:
+  the pad's length follows the drag, so drag along a road to line the pad up with it. **Ctrl**
+  holds the direction to 15° steps, **Shift+wheel** changes the width. A plain **click** places a
+  12 × 8 m pad facing north, or a copy of the last pad you dragged: handy for a row of houses.
+  The outline shows the whole footprint and, inside it, the part that ends up level; the strip
+  between them is the embankment down to the ground. Pads
+  are stacked above the paths, so they stay flat.
+  Its Inspector shows **Height**, **Width**, **Length** and **Edge softness** (the embankment,
+  as a percentage of the way to the centre); a round Flatten shows **Radius** instead. Turn a
+  placed pad with the editor's rotate gizmo. **Advanced** shows the target mode, shape and curve.
+- **Roughen:** drag a patch: rocky relief is added to whatever is below it, fading out toward the
+  edge. It is a `TerrainNoiseModifier` with a region mask. Its Inspector shows the same **Noise
+  stack** as a landform (amount in metres, feature size, style, seed, relief presets); the
+  noise moves and turns with the node. **Strength** (0 to 1) fades the whole effect.
+- **Smooth:** drag a patch, then adjust the blur radius with the extra handle.
+
+**Terrace**, **Clamp**, **Remap** and placed **heightmaps** are nodes without a Draw tool: add them with
+Godot's **Add Child Node** dialog. Give a modifier a region mask to limit it to a patch; it then has the
+same viewport handles.
+
+### Optional tools
+
+**More…** opens the **Paint and brush** dock; choose it again to close the dock. The menu also has
+**Rebuild Terrain**, **Add Group**, the plain Region and Corridor fields under **Advanced**, and your
+own presets.
+
+- **Materials and paint:** add `texture_layers` on the generator for height/slope blending.
+  Pick a brush operation in the paint dock for manual edits. Save the scene to write
+  `res://<scene>_terrainy.tpaint` next to it.
+
+### Presets
+
+A preset is a file you start from. Using one always gives you a copy, so editing it never changes
+the preset, and changing a preset never changes terrains that already use it.
+
+**Field presets.** Hill, Mountain, Island, Road, River and Canyon are the built-in ones: the Draw
+tools place them. To make your own, right-click a field, group or modifier in the scene tree and choose
+**Save as Terrainy Preset…**. It and its children are saved to
+`res://terrainy_presets/fields/<name>.tscn` and listed under **More… → Project presets**, which adds a
+copy as one undo step. Delete the file to remove a preset. Configurations saved with an older version in
+`res://terrainy_configs/` are listed too.
+
+**Relief presets.** A field's **Add noise** menu lists ready-made layers below the styles:
+- **Gentle**: soft rolling ground.
+- **Rocky**: a ridged network that fades toward the field's edge.
+- **Dunes**: long crests along the field's local X; rotate the field to turn them.
+
+Each pick adds a copy, which you can then edit freely. To make your own, click **More…** on a layer,
+then **Save as preset…** and give it a name. It is written to `res://terrainy_presets/relief/<name>.tres`,
+so it lands in your project and in version control, and it appears in the menu for every field.
+From code: `TerrainReliefSource.from_preset("rocky")`.
+
+## How composition works
+
+**The scene tree is the composition.** Siblings blend top to bottom, and plain `Node3D`s are
+transparent folders. Every node's **`space`** decides what it acts on:
+
+| `space` | Acts on | Typical use |
+|---|---|---|
+| **Local** | its parent field's own map, before that field blends in | a terrace that strata only *this* mountain |
+| **Group** | the composite of the nearest `TerrainFieldGroup`, or the whole terrain at the root | a smooth over everything composed so far |
+| **Global** | the finished terrain, after everything else, in scene order | "nothing goes below sea level" |
+
+New modifiers start **Local** under a field or heightmap, also when added from Godot’s
+Add Node dialog. Under a group or the generator they start **Group**. Moving a modifier
+later keeps its scope. Change **Space** in the Inspector to target a different map.
+
+**Scene-tree warnings** flag setups that silently do nothing:
+- a corridor without a `Path3D`;
+- a node outside any generator, or under a modifier;
+- a scatter node without a mesh;
+- a mask pointing at a missing path or paint layer;
+- an Independent group, and similar.
+
+If the terrain does not react, look for the ⚠ icon first.
+
+## Nodes
+
+| Node | Role |
+|---|---|
+| `TerrainGenerator` | The terrain root: size, cell size, chunks, collision, navigation, material, paint |
+| `TerrainFieldNode` | The height contributor. Domain (Region / Corridor / Global) × profile × relief × blend |
+| `TerrainHeightmapNode` | An external heightmap (EXR, 16-bit PNG, texture) as a base or blend layer |
+| `TerrainFieldGroup` | Composes its children into one unit that blends in as a whole |
+| `TerrainSmoothModifier`, `TerrainNoiseModifier`, `TerrainTerraceModifier`, `TerrainClampModifier`, `TerrainRemapModifier`, `TerrainFlattenModifier` | Modifiers, applied in scene order |
+| `TerrainHoleNode` | Cuts mesh and collision (cave mouths), optionally navigation |
+| `TerrainScatterNode` | Mask-driven instance placement, one `MultiMeshInstance3D` per chunk |
+| `TerrainPaintLayer` | One layer of the paint stack: height delta / absolute / smooth / texture / mask |
+
+Masks (`TerrainMaskRegion`, `…Texture`, `…Path`, `…Slope`, `…Elevation`, `…Paint`) are resources
+you assign to a field's, modifier's, paint layer's or scatter node's `mask`.
+
+## Settings you will actually touch
+
+| Setting | What it does |
+|---|---|
+| `terrain_size` | metres per side |
+| `cell_size` | metres per height sample, the quality knob (`terrain_resolution` follows from it; 4096 cells max) |
+| *Advanced*: `chunk_size` | cells per chunk, the unit that gets rebuilt |
+| `texture_layers` | the auto material's layers |
+| `collision_quality` | Exact / Balanced / Fast for chunks with holes |
+| `navigation_enabled` + `navigation_mesh_template` | baked navigation per chunk |
+| `quality` | Low / Balanced / High: how early distant chunks get coarser, and the texture size limit |
+| *Advanced*: `view_distance`, `collision_range`, `navigation_range` | streaming for large worlds |
+
+The Inspector shows about a dozen settings. **Show Advanced** adds the rest; one that is not at its
+default stays visible without it. Threads, frame budgets, LOD tuning and debug output are script-only
+properties of the generator with working defaults and are not saved with the scene; see [performance](docs/terrainy2/README.md#pipeline--performance-contract).
+
+## Using the terrain from gameplay code
 
 ```gdscript
-var patch := TextureAreaNode.new()
-patch.influence_shape = TerrainFeatureNode.InfluenceShape.RECTANGLE
-patch.influence_size = Vector2(40.0, 40.0)
-
-var contribution := TerrainSurfaceContribution.new()
-contribution.texture_layer = preload("res://gravel_layer.tres")
-contribution.mode = TerrainSurfaceContribution.Mode.REPLACE
-contribution.strength = 0.85
-
-var contributions: Array[TerrainSurfaceContribution] = [contribution]
-patch.surface_contributions = contributions
-
-composer.add_child(patch)
+var terrain := TerrainyAPI.find_terrain_at(player.global_position)
+await TerrainyAPI.wait_for_settle(terrain)
+var ground := TerrainyAPI.get_height_at(terrain, player.global_position)
+var in_hole := TerrainyAPI.get_hole_at(terrain, player.global_position)
+if not terrain.is_ready():
+	await terrain.terrain_ready   # collision is in place, safe to drop bodies in
 ```
 
-The influence map that already drives the node's geometric blend doubles as the surface weight, so the influence gizmo shows exactly the patch that gets repainted, and a `RoadNode`'s curved corridor is used instead of a box around the node. A contribution-only edit reuses the cached control map and rebuilds the material without recomposing heights.
+Change node properties from code and the terrain rebuilds; `rebuild_now()` builds synchronously.
+*Bake to Scene* (toolbar) or `bake_to_scene(path)` writes static meshes, collision and navigation
+with no Terrainy dependency. Full reference: [api.md](docs/terrainy2/api.md).
 
-Contributions are collected from every feature of the composition plan, group children included: a `RoadNode` nested in a `TerrainGroupNode` is folded into the group's geometry and never blends into the terrain on its own, but it still paints its own gravel inside the group. Each contributing feature costs one control-map slice, whatever number of contributions it carries, up to 16 controls in total.
+## Documentation
 
-## Runtime Queries
+- [Terrainy 2 overview](docs/terrainy2/README.md): field model, spaces, pipeline, LOD, streaming
+- [Recipes](docs/terrainy2/recipes.md): the settings behind mountains, canyons, rivers, roads, islands…
+- [Paint layers](docs/terrainy2/paint.md): brush ops, layer kinds, persistence
+- [TerrainyAPI](docs/terrainy2/api.md): queries, readiness, water interop, custom materials
+- [Migrating from 0.x](docs/terrainy2/coexistence.md)
+- [Design document](docs/terrainy2-design.md) and [CHANGELOG](CHANGELOG.md)
 
-`TerrainComposer` exposes read-only helpers for gameplay code (spawning, water, camera logic) that would otherwise need a raycast:
+## Known limitations
 
-```gdscript
-# Composed terrain height in world space (base_height included), sampled bilinearly
-var y: float = composer.get_height_at_world_position(world_pos)
-
-# true inside a HoleNode opening
-var is_hole: bool = composer.is_hole_at_world_position(world_pos)
-
-# highest WaterNode surface covering the position, -INF if none
-var level: float = composer.get_water_level_at_world_position(world_pos)
-
-# features whose influence area contains the position
-var features: Array[TerrainFeatureNode] = composer.get_features_at_world_position(world_pos)
-```
-
-`get_height_at_world_position()` returns `global_position.y + base_height` when the terrain has not been built yet or the position is outside `terrain_size`; `is_hole_at_world_position()` returns `false` in the same cases.
-
-## Navigation
-
-Navigation is opt-in per composer. With **`Generate Navigation Mesh`** enabled, the terrain bakes a `NavigationMesh` after every rebuild that changed the surface and exposes it through an internal `NavigationRegion3D` child named `TerrainNavigation`:
-
-```gdscript
-# Bake on demand (the bake is queued, never run inline in the setter)
-composer.rebuild_navigation_mesh()
-
-# The mesh of the last finished bake, null before the first one
-var navmesh: NavigationMesh = composer.get_navigation_mesh()
-
-# True while a bake is queued or in flight
-if composer.is_baking_navigation_mesh():
-    await composer.navigation_mesh_baked   # signal: navigation_mesh_baked(navigation_mesh)
-```
-
-- **`navigation_mesh_template`** — a `NavigationMesh` whose settings (cell size, agent radius/height, max slope, region sizes, ...) every bake copies onto a fresh mesh. The template is never written to; each bake produces a new resource, which is what makes the navigation server pick up the updated polygons
-- **`navigation_triangle_budget`** — triangles per chunk fed to the rasteriser (`0` uses 16 384). The bake rasterises into cells (0.25 units by default), so a budget that is far below the visual triangle count costs no quality: 500k triangles per chunk buy no detail, they only make the bake slower. Holes are honored — carved chunks contribute the carved surface, so agents cannot path through a `HoleNode` opening
-- The bake follows `use_multithreading`: on a worker thread (the callback lands on the main thread a few frames later) or blocking when multithreading is off. Bakes are coalesced: a rebuild that changes the terrain during a bake queues exactly one follow-up bake
-- Turning the option off drops the region (and with it the navigation server's polygons)
-
-`is_rebuilding()` tells you whether the composer still has work in flight (chunk jobs, a queued collision refresh or queued results that have not been applied yet), which is what tools and tests should wait on instead of counting frames.
-
-## Known Limitations
-
-- **Texture projection is top-down (planar), not triplanar.** Albedo/normal maps are mapped from world XZ, so textures stretch on near-vertical cliffs and the projection does not follow node rotation. Rotating or translating a `TerrainComposer` also moves the texture projection relative to the terrain
-- **Surface contributions are sampled per feature, on the heightmap grid.** Every contributing feature costs one control-map slice in the `control_maps` texture array, and the shader applies at most **16 contributions** (`MAX_SURFACE_CONTROLS`); a feature whose contributions do not fit is skipped whole and a warning is printed. The maps are rasterised at the composer's `resolution`, so a coarse heightmap also gives a coarse patch edge (the influence is smooth, the transition is not sharper than one heightmap cell)
-- **Terrain bounds are treated as world space** for queries and scattering while chunk vertices are generated around the composer's local origin. Keep the composer at the origin (or offset the query positions yourself) if you translate it in X/Z
-- **Noise-based features are CPU-only**: their kernels would have to reimplement `FastNoiseLite` to match the CPU result, so they always run on the CPU (see `Use GPU Feature Evaluation`)
-- **Scattering happens after the heightmap is composed** — instances are placed on the sampled surface, so holes are not taken into account for placement
-- **Collision can be decimated**: with `Collision Quality` set to *Balanced* or *Fast* (or a positive `Collision Triangle Budget`), the trimesh collision of chunks with holes follows a coarser grid than the visible mesh, so detail between samples is not collidable (the surface is slightly flatter than it looks). *Exact* (the default) keeps collision and visuals identical; chunks without holes always use a heightmap shape
-- **The navigation mesh is baked from the decimated surface** and rasterised into cells (`NavigationMesh.cell_size`), so it is intentionally coarser than the rendered terrain. Small ledges below the cell height do not become walkable surfaces
+- Texture projection is top-down (planar): textures stretch on near-vertical cliffs.
+- Terrain is composed on the CPU; only brush strokes use the GPU.
+- One generator covers up to 4096 × 4096 height samples, but uploading that many chunk meshes stalls
+  the frame for seconds. Stay near 2048 (raise `cell_size` for larger worlds) or set `view_distance`.
+- No water rendering: use your own water and `TerrainyAPI.get_height_at()`.
 
 ## Tests
 
-A dependency-free headless suite lives in `addons/terrainy/tests` (no GUT required):
+A dependency-free headless suite (also run in CI):
 
 ```bash
 godot --headless --path . --script res://addons/terrainy/tests/run_tests.gd
-# optional: -- --verbose  (print every check)  |  -- --filter=modifier
+# optional: -- --verbose | -- --filter=modifier
 ```
 
-It exits with code `0` on success and `1` on failure, which makes it suitable for CI (see `.github/workflows/run_tests.yml`). GPU/CPU parity cases skip themselves when no `RenderingDevice` is available, so run the suite **without** `--headless` to cover them. See [addons/terrainy/tests/README.md](addons/terrainy/tests/README.md).
-
-## Demo Scene (Included in Addon)
-
-The addon now includes a minimal demo scene at:
-
-- [addons/terrainy/demo/terrainy_demo.scn](addons/terrainy/demo/terrainy_demo.scn)
-
-## Configuration
-
-The `TerrainComposer` node provides several options:
-
-- **Terrain Size**: Overall dimensions of the terrain mesh
-- **Resolution**: Detail level (16-512)
-- **Auto Update**: Enable/disable automatic rebuilding
-- **Performance**: Threading, chunking, and parallel processing options
-
-## Version
-
-0.7.0
+GPU parity cases skip without a `RenderingDevice`; see
+[addons/terrainy/tests/README.md](addons/terrainy/tests/README.md).
 
 ## License
 
-MIT License - see [LICENSE](LICENSE) for details
-
-## Author
-
-LuckyTeapot
+MIT, see [LICENSE](LICENSE). Author: LuckyTeapot.

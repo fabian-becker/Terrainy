@@ -26,6 +26,8 @@ const NavigationBuilder = preload("res://addons/terrainy/gen/build/navigation_bu
 
 ## Wall time to wait for worker tasks when the caller cannot accept a blocking wait (teardown).
 const SHUTDOWN_WAIT_MS := 5000
+## Chunk groups are queued as high-priority pool tasks (see [method _dispatch]).
+const HIGH_PRIORITY_GROUPS := true
 
 ## Run the jobs on the worker pool; when false everything happens on the calling thread.
 var use_threads: bool = true
@@ -113,7 +115,7 @@ func _dispatch(jobs: Array, body: Callable, description: String, prefix: String,
 	var holder := {
 		"jobs": jobs,
 		"results": [],
-		"mutex": Mutex.new()
+		"mutex": Mutex.new(),
 	}
 	holder["results"].resize(jobs.size())
 
@@ -127,8 +129,12 @@ func _dispatch(jobs: Array, body: Callable, description: String, prefix: String,
 		return
 
 	var tasks_needed := clampi(effective_worker_threads(), 1, jobs.size())
+	# High priority on purpose. A low-priority group is capped by the engine at
+	# `threading/worker_pool/low_priority_thread_ratio` (0.3 by default) of the pool: 4 threads on a
+	# 16-thread box, whatever `tasks_needed` asks for (measured 3.0x vs 12.5x on 64 equal jobs).
+	# [member worker_threads] stays the knob that bounds how many cores a rebuild takes.
 	var group_id := WorkerThreadPool.add_group_task(
-		body.bind(holder), jobs.size(), tasks_needed, false, description
+		body.bind(holder), jobs.size(), tasks_needed, HIGH_PRIORITY_GROUPS, description
 	)
 	if group_id < 0:
 		push_error("[TerrainChunkPipeline] Failed to queue '%s' tasks, falling back to main thread" % description)
@@ -361,7 +367,8 @@ static func run_mesh_job(index: int, holder: Dictionary) -> void:
 	var jobs: Array = holder["jobs"]
 	if index < 0 or index >= jobs.size():
 		return
-	var result: Dictionary = ChunkJobs.run(jobs[index])
+	var job: Dictionary = jobs[index]
+	var result: Dictionary = ChunkJobs.run(job)
 	if result.is_empty():
 		return
 	var mutex: Mutex = holder["mutex"]

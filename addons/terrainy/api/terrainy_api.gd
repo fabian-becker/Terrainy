@@ -21,6 +21,8 @@ static func register(terrain: TerrainGenerator) -> void:
 	_terrains.append(terrain)
 	signals.terrain_added.emit(terrain)
 
+## Drop a generator from the registry and emit [signal TerrainySignalHub.terrain_removed]. Safe to
+## call for a terrain that was never registered (the call is then a no-op).
 static func unregister(terrain: TerrainGenerator) -> void:
 	if not _terrains.has(terrain):
 		return
@@ -90,6 +92,12 @@ static func sample_region(terrain: TerrainGenerator, rect: Rect2, resolution: Ve
 	field.rect = rect
 	field.resolution = Vector2i(maxi(resolution.x, 1), maxi(resolution.y, 1))
 	if not _valid(terrain):
+		# A block that advertises a resolution has to carry that many samples, or the first
+		# `get_height()` raises "Out of bounds". NAN matches what `get_height_at(null)` returns for an
+		# unknown point, so a caller can tell "no terrain" from "terrain at height 0".
+		var n_invalid: int = field.resolution.x * field.resolution.y
+		field.heights.resize(n_invalid)
+		field.heights.fill(NAN)
 		return field
 	var n := field.resolution.x * field.resolution.y
 	field.heights.resize(n)
@@ -137,6 +145,12 @@ static func get_painted_region_aabb(terrain: TerrainGenerator, layers: Array = [
 ## True while a rebuild is queued, composing or being applied.
 static func is_rebuilding(terrain: TerrainGenerator) -> bool:
 	return _valid(terrain) and terrain.is_rebuilding()
+
+## True once [param terrain] has collision for its whole surface and it is the composed ground
+## (`TerrainGenerator.is_ready()`). Wait for this - or for `signals.terrain_ready` - before dropping
+## a body in, otherwise it falls through a world whose colliders do not exist yet.
+static func is_ready(terrain: TerrainGenerator) -> bool:
+	return _valid(terrain) and terrain.is_ready()
 
 ## Await until the terrain settled (no rebuild in flight). Returns OK, or ERR_INVALID_PARAMETER
 ## for an invalid terrain / ERR_TIMEOUT after [param timeout_sec].

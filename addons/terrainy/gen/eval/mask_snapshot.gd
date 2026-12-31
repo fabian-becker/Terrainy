@@ -43,26 +43,31 @@ var paint_grid: int = 1
 
 var signature: String = ""
 
-## Mask weights over [param rect] (row-major, one value per grid sample). Bands write disjoint
-## rows of one buffer, so [param threads] > 1 spreads the pass over the pool.
+## Mask weights over [param rect] (row-major, one value per grid sample). [param threads] > 1
+## spreads the pass over the pool -- each band fills a block of its own, stitched here afterwards;
+## a buffer several threads write is a copy-on-write race (see [BandTask]).
 ##
 ## Returns an EMPTY array when a band did not finish: the caller must then treat the mask as
 ## unusable rather than as "zero everywhere" (zeros are a legal mask value, and an inverted mask
 ## would even turn them into full strength).
 func weights(grid, rect: Rect2i, dest, threads: int = 1) -> PackedFloat32Array:
-	var out := PackedFloat32Array()
-	out.resize(rect.size.x * rect.size.y)
-	var count := BandTask.band_count(rect.size.y, threads, BandTask.MIN_ROWS_PER_BAND)
-	var ok := true
-	if count <= 1:
-		_weights_rows(grid, rect, dest, out, 0, rect.size.y)
-	else:
-		ok = BandTask.run(threads, count, func(i: int) -> void:
-			var rng := BandTask.band_range(rect.size.y, count, i)
-			_weights_rows(grid, rect, dest, out, rng.x, rng.y))
-	if not ok:
-		push_error("[Terrainy] mask bands did not all finish: the mask is unusable for this compose")
+	if rect.size.x <= 0 or rect.size.y <= 0:
 		return PackedFloat32Array()
+	var count := BandTask.band_count(rect.size.y, threads, BandTask.MIN_ROWS_PER_BAND)
+	if count <= 1:
+		var single := BandTask.blank_block(rect.size.x, rect.size.y)
+		_weights_rows(grid, rect, dest, single, 0, rect.size.y)
+		return single
+	var slots := BandTask.run_slots(threads, rect.size.y, func(y0: int, y1: int) -> PackedFloat32Array:
+		var block := BandTask.blank_block(rect.size.x, y1 - y0)
+		# The band's own rect, with y0 = 0: world coordinates from the absolute position, row
+		# indices from zero inside the block.
+		var band := Rect2i(rect.position + Vector2i(0, y0), Vector2i(rect.size.x, y1 - y0))
+		_weights_rows(grid, band, dest, block, 0, y1 - y0)
+		return block)
+	var out := BandTask.stitch_blocks(slots, rect.size.x * rect.size.y)
+	if out.is_empty():
+		push_error("[Terrainy] mask bands did not all finish: the mask is unusable for this compose")
 	return out
 
 ## Fill rows `[y0, y1)` of [param out] (laid out like [param rect], row-major).
@@ -109,7 +114,9 @@ func value_at(wx: float, wz: float, height: float, slope_deg: float) -> float:
 			var l := inv_xform * Vector3(wx, 0.0, wz)
 			v = _texture_at(l.x, l.z)
 		Kind.PATH:
-			var n := Raster.polyline_nearest(polyline, wx, wz)
+			# Bucketed index instead of a linear scan: this is the scatter hot path (one call per
+			# candidate), and the demo's tree mask is a corridor along a ~300-segment route.
+			var n := Raster.polyline_index(polyline, maxf(half_width, 1.0)).nearest(wx, wz)
 			v = _path_weight(n.x)
 		Kind.SLOPE:
 			v = _band(slope_deg)
@@ -170,9 +177,23 @@ func _path(grid, rect: Rect2i, out: PackedFloat32Array, base: int) -> void:
 	var raster := Raster.rasterize_polyline(polyline, half_width, grid, rect)
 	var dist: PackedFloat32Array = raster["dist"]
 	var w := rect.size.x
+	# [method _path_weight] and [method CurveLut.sample] inlined, same arithmetic: a method call on
+	# this object per corridor sample also serialises the bands on the engine.
+	var hw := half_width
+	var div := maxf(hw, 0.0001)
+	var lut := falloff_lut
+	var n := lut.size()
+	var flast := float(n - 1)
+	var top: float = lut[n - 1] if n > 0 else 1.0
 	for i in w * rect.size.y:
-		if dist[i] < half_width:
-			out[base + i] = _path_weight(dist[i])
+		var d: float = dist[i]
+		if d < hw:
+			var v := 1.0
+			if n > 0:
+				var f := clampf(1.0 - d / div, 0.0, 1.0) * flast
+				var k := int(f)
+				v = top if k >= n - 1 else lerpf(lut[k], lut[k + 1], f - k)
+			out[base + i] = v
 
 func _slope(grid, rect: Rect2i, dest, out: PackedFloat32Array, base: int) -> void:
 	if dest == null:

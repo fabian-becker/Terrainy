@@ -8,7 +8,9 @@ extends TerrainModifier
 ## Blur radius in meters.
 @export_range(0.1, 64.0, 0.1) var radius: float = 3.0:
 	set(value):
-		radius = maxf(value, 0.1)
+		# Both ends clamp: the hint is the contract (the API used to accept 100 m while the
+		# inspector could not produce it).
+		radius = clampf(value, 0.1, 64.0)
 		_commit()
 
 @export_range(1, 8) var iterations: int = 2:

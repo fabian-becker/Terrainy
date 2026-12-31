@@ -9,6 +9,7 @@ extends RefCounted
 ## see their neighbourhood), which is what stroke updates use.
 
 const Raster = preload("res://addons/terrainy/gen/eval/raster.gd")
+const HMap = preload("res://addons/terrainy/gen/eval/hmap.gd")
 const PaintKind = TerrainPaintLayer.PaintKind
 
 ## Margin (grid samples) the region must read so every SMOOTH layer sees real neighbours.
@@ -16,7 +17,9 @@ static func margin_for(layers: Array, grid) -> int:
 	var m := 1
 	for layer in layers:
 		if int(layer["kind"]) == PaintKind.SMOOTH:
-			m += int(ceil(float(layer["smooth_radius"]) / grid.cell)) * 2 + 1
+			# The blur's whole dependency reach, rounding included (two passes, see
+			# [method HMap.blur_reach]): with less, a region repaint would not match a full one.
+			m += HMap.blur_reach(float(layer["smooth_radius"]), grid.cell, 2)
 	return m
 
 static func has_height_layers(layers: Array) -> bool:

@@ -7,13 +7,22 @@ extends Resource
 ## TerrainSurfaceContribution).
 ##
 ## The contribution's control value is the exact weight the height pass blended the owning
-## field with (domain falloff x strength x mask), so the geometry a field moved and the texture
-## it paints always agree. Stage 6 folds contributions into the per-layer weight planes; TEXTURE
-## paint layers are applied after them and win where painted.
+## field with (domain falloff x strength x mask, times the strength of every group the field sits
+## inside), so the geometry a field moved and the texture it paints always agree. A palette weight is
+## a 0..1 blend factor: where the height pass spent more than 1 (a field strength above 1 under an
+## additive blend) the claim reads as a full claim, which is the most a layer can hold.
+## Stage 6 folds contributions into the per-layer weight planes; TEXTURE paint layers are applied
+## after them and win where painted.
 ##
 ## A layer that is not part of TerrainGenerator.texture_layers is appended to the palette
 ## automatically ("contribution-owned": it only shows where a contribution or paint puts it).
 
+## The one signal a composition listener subscribes to: emitted on every property edit of this
+## contribution, and the signal [TerrainComposableNode._track_resource] connects to request the
+## rebuild. The built-in `changed` is emitted beside it from the same `_commit()`, for generic
+## resource listeners (the inspector, anything watching the resource object itself) - a listener
+## that wants *this* edit subscribes here, and there is exactly one rebuild path per edit because
+## the field never subscribes to both (register IX33).
 signal contribution_changed
 
 enum Mode {

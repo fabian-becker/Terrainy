@@ -77,7 +77,7 @@ func test_road_equivalence_flat_bed_pinned_to_curve() -> void:
 	# Road recipe: flat profile, Curve elevation, Replace: the bed equals the route height
 	# regardless of the terrain under it.
 	var hills := TerrainFieldNode.new()
-	hills.domain_kind = TerrainTypes.DomainKind.GLOBAL
+	hills.domain_kind = TerrainTypes.DomainKind.WHOLE_TERRAIN
 	hills.profile_height = 0.0
 	var r := TerrainReliefSource.new()
 	r.weight = 6.0

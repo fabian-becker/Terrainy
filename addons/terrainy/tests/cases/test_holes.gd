@@ -39,7 +39,7 @@ func test_punches_navigation_flag_filters_the_nav_hole_mask() -> void:
 	var hole := TerrainHoleNode.new()
 	hole.size = Vector3(8, 100, 8)
 	var gen := build(make_generator(), [hole])
-	t.check(gen._nav_holes == null, "navigation unaffected by default")
+	t.check(gen.get_navigation_hole_map() == null, "navigation unaffected by default")
 	hole.punches_navigation = true
 	gen.rebuild_now()
-	t.check(gen._nav_holes != null, "opt-in: hole mask feeds navigation")
+	t.check(gen.get_navigation_hole_map() != null, "opt-in: hole mask feeds navigation")

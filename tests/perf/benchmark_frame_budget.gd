@@ -122,7 +122,7 @@ func _make_terrain() -> TerrainGenerator:
 
 	var base := TerrainFieldNode.new()
 	base.name = "RollingHills"
-	base.domain_kind = TerrainTypes.DomainKind.GLOBAL
+	base.domain_kind = TerrainTypes.DomainKind.WHOLE_TERRAIN
 	base.profile_height = 0.0
 	var noise := TerrainReliefSource.new()
 	noise.weight = 5.0

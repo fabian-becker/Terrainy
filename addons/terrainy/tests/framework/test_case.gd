@@ -44,8 +44,6 @@ func make_generator(resolution: int = 64, size: float = 64.0, configure: Callabl
 	gen.chunk_size = 32
 	gen.navigation_enabled = false
 	gen.enable_lod = false
-	gen.use_gpu_composition = false
-	gen.use_gpu_feature_evaluation = false
 	gen.use_gpu_paint = false
 	gen.paint_layer_grid = 128
 	if configure.is_valid():
@@ -69,12 +67,35 @@ func make_field(height: float = 10.0, size: Vector2 = Vector2(32, 32), pos: Vect
 	f.position = pos
 	return f
 
+# --- The parts behind a generator -----------------------------------------------------------------
+# Cases that test one part of the pipeline reach it through these, so where the generator keeps its
+# parts is written down once. Everything else should use the generator's public methods.
+
+## One frame of [param gen]: cases run inside a single engine frame, so nothing else calls it.
+static func step(gen: TerrainGenerator) -> void:
+	gen._process(0.0)
+
+static func applier_of(gen: TerrainGenerator):
+	return gen._applier
+
+static func rebuild_of(gen: TerrainGenerator):
+	return gen._rebuild
+
+static func paint_of(gen: TerrainGenerator):
+	return gen._paint
+
+static func scatter_of(gen: TerrainGenerator):
+	return gen._scatter
+
+static func diagnostics_of(gen: TerrainGenerator):
+	return gen._diagnostics
+
 ## Drive a generator until no rebuild work is pending (cases run inside one frame, so the
 ## node's _process() has to be pumped by hand). Returns false when the budget ran out.
 func settle(gen: TerrainGenerator, budget_ms: int = 30000) -> bool:
 	var deadline := Time.get_ticks_msec() + budget_ms
 	while Time.get_ticks_msec() < deadline:
-		gen._process(0.0)
+		step(gen)
 		if not gen.is_rebuilding():
 			return true
 		OS.delay_usec(500)

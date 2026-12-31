@@ -41,10 +41,20 @@ enum Blend { ADD, MULTIPLY }
 		emit_changed()
 
 ## Sampling stretch along local X/Z (> 1 = longer features).
+##
+## A NEGATIVE axis mirrors the lookup about the field's centre on that axis: the noise is sampled at
+## `|scale|` and the local coordinate of that axis is negated first, so `(-1, 1)` is the exact mirror
+## of `(1, 1)` — it composes differently instead of bit-identically. The magnitude is floored at 1e-4
+## (a zero axis has nothing to stretch); the sign survives that floor.
 @export var scale: Vector2 = Vector2.ONE:
 	set(value):
-		scale = Vector2(maxf(absf(value.x), 0.0001), maxf(absf(value.y), 0.0001))
+		scale = Vector2(_axis(value.x), _axis(value.y))
 		emit_changed()
+
+## `|value|` with a 1e-4 floor and the sign kept: the sign is the mirror of [member scale].
+static func _axis(value: float) -> float:
+	var magnitude := maxf(absf(value), 0.0001)
+	return -magnitude if value < 0.0 else magnitude
 
 @export_range(-360, 360, 0.1, "radians_as_degrees") var rotation: float = 0.0:
 	set(value):
@@ -79,6 +89,11 @@ static func _default_noise() -> FastNoiseLite:
 	n.fractal_type = FastNoiseLite.FRACTAL_FBM
 	n.fractal_octaves = 4
 	return n
+
+## A copy of the relief preset [param preset_name] ("gentle", "rocky", "dunes" or one saved in the
+## project), or null. Editing the copy never changes the preset. See [TerrainyPresets].
+static func from_preset(preset_name: String) -> TerrainReliefSource:
+	return TerrainyPresets.instantiate(TerrainyPresets.KIND_RELIEF, preset_name) as TerrainReliefSource
 
 ## Effective seed for a generator seed (stable across runs and platforms).
 func effective_seed(generator_seed: int) -> int:
