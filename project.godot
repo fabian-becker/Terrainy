@@ -15,7 +15,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 [application]
 
 config/name="Terrainy"
-run/main_scene="res://addons/terrainy_live/demo/juniper_pass.tscn"
+run/main_scene="res://addons/terrainy/demo/juniper_pass.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 config/icon="res://logo.png"
 
@@ -25,7 +25,7 @@ project/assembly_name="terrainy"
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/terrainy_live/plugin.cfg")
+enabled=PackedStringArray("res://addons/terrainy/plugin.cfg")
 
 [input]
 

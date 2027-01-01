@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added: Terrainy Live, the next Terrainy (`addons/terrainy_live`)
+Terrainy 1.0: a new node model that replaces the whole addon. Scenes made with 0.x or 2.0-dev do not open in it.
+
+### Added
 
 - **A new node model.** `Terrain`, `TerrainArea` and `TerrainPath` say where; `TerrainRaise`, `TerrainLevel`,
   `TerrainRoughen`, `TerrainSmooth` and `TerrainSurface` below them say what. A node acts only inside its parent,
@@ -26,8 +28,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The style of a Roughen is picked by its picture**: a grid in the Inspector instead of a list of names.
 - Draw tools for Hill, Mountain, Pad, Road, River and Ridge (Shift+1 to Shift+6). A Hill can dig, and a river bed
   only ever goes down. Juniper Pass is rebuilt with it and is the project's main scene.
-- Not there yet: painting, holes, scatter, the other draw tools and baking. `addons/terrainy` is unchanged and still
-  has them. Its scenes do not open in Terrainy Live.
+
+### Removed
+
+- Everything of 2.0-dev and before: the `TerrainGenerator` with its fields, modifiers and masks, painting, holes,
+  scattering, heightmap input, navigation, streaming, presets, `TerrainyAPI`, and *Bake to Scene*.
+
+## [2.0.0-dev] - never released
 
 ### Changed: a lighter Terrainy
 

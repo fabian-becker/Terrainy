@@ -1,0 +1,496 @@
+[gd_scene format=3 uid="uid://cx1425gsq8tj7"]
+
+[ext_resource type="Script" uid="uid://bsad2o3gw1vbb" path="res://addons/terrainy/nodes/terrain.gd" id="1_ksm2o"]
+[ext_resource type="Script" uid="uid://dgb7vvii2sajy" path="res://addons/terrainy/nodes/terrain_raise.gd" id="2_6j5dc"]
+[ext_resource type="Resource" uid="uid://byx2qj4u5reoa" path="res://addons/terrainy/demo/juniper_pass.terrain.res" id="2_dd3m5"]
+[ext_resource type="Script" uid="uid://bsv5mu6lttigg" path="res://addons/terrainy/nodes/terrain_surface.gd" id="3_dd3m5"]
+[ext_resource type="Texture2D" uid="uid://daixsariuvaxh" path="res://addons/terrainy/demo/juniper/granite/albedo.png" id="4_ejatq"]
+[ext_resource type="Texture2D" uid="uid://cny87d4pr2c3u" path="res://addons/terrainy/demo/juniper/granite/normal.png" id="5_1s1le"]
+[ext_resource type="Texture2D" uid="uid://bx32lwx3538xo" path="res://addons/terrainy/demo/juniper/granite/roughness.png" id="6_7lc5o"]
+[ext_resource type="Script" uid="uid://cgeeuvgsu7w5x" path="res://addons/terrainy/nodes/terrain_material.gd" id="7_qy6jk"]
+[ext_resource type="Texture2D" uid="uid://jlvume6403sf" path="res://addons/terrainy/demo/juniper/shingle/albedo.png" id="8_atsoy"]
+[ext_resource type="Texture2D" uid="uid://bp78rn2awcsqx" path="res://addons/terrainy/demo/juniper/shingle/normal.png" id="9_uqxbl"]
+[ext_resource type="Texture2D" uid="uid://5uvntbxgfwvk" path="res://addons/terrainy/demo/juniper/shingle/roughness.png" id="10_jgko8"]
+[ext_resource type="Texture2D" uid="uid://bjjqf50wxxl4f" path="res://addons/terrainy/demo/juniper/meadow/albedo.png" id="11_ixmlr"]
+[ext_resource type="Texture2D" uid="uid://da00frtrfg86r" path="res://addons/terrainy/demo/juniper/meadow/normal.png" id="12_uucdb"]
+[ext_resource type="Texture2D" uid="uid://bba1y6to02n42" path="res://addons/terrainy/demo/juniper/meadow/roughness.png" id="13_qtyip"]
+[ext_resource type="Texture2D" uid="uid://b4fx0gp4vd518" path="res://addons/terrainy/demo/juniper/scrub/albedo.png" id="14_0j18b"]
+[ext_resource type="Texture2D" uid="uid://c2vv7jgmgth4r" path="res://addons/terrainy/demo/juniper/scrub/normal.png" id="15_x5cee"]
+[ext_resource type="Texture2D" uid="uid://bcmlbl1abp2vx" path="res://addons/terrainy/demo/juniper/scrub/roughness.png" id="16_ig3gu"]
+[ext_resource type="Texture2D" uid="uid://rp6liic0xors" path="res://addons/terrainy/demo/juniper/scree/albedo.png" id="17_vksbo"]
+[ext_resource type="Texture2D" uid="uid://bwi7xo66ycjqf" path="res://addons/terrainy/demo/juniper/scree/normal.png" id="18_db7c8"]
+[ext_resource type="Texture2D" uid="uid://b8r4gurltwdid" path="res://addons/terrainy/demo/juniper/scree/roughness.png" id="19_x3ntd"]
+[ext_resource type="Texture2D" uid="uid://cynyim7mlewyk" path="res://addons/terrainy/demo/juniper/snow/albedo.png" id="20_b2ti6"]
+[ext_resource type="Texture2D" uid="uid://d0ukbugjbpmgd" path="res://addons/terrainy/demo/juniper/snow/normal.png" id="21_0oqfd"]
+[ext_resource type="Texture2D" uid="uid://bngg6esrwf4e8" path="res://addons/terrainy/demo/juniper/snow/roughness.png" id="22_si7hm"]
+[ext_resource type="Script" uid="uid://d4fma1o3iawy0" path="res://addons/terrainy/nodes/terrain_area.gd" id="23_vye04"]
+[ext_resource type="Script" uid="uid://bd5bys4p8uote" path="res://addons/terrainy/nodes/terrain_roughen.gd" id="24_a8vq6"]
+[ext_resource type="Script" uid="uid://byapaug3baorg" path="res://addons/terrainy/nodes/terrain_path.gd" id="25_q88u2"]
+[ext_resource type="Script" uid="uid://d4gbiiwqxrb6e" path="res://addons/terrainy/nodes/terrain_level.gd" id="26_sq7bm"]
+[ext_resource type="Texture2D" uid="uid://c0w7qekckvlef" path="res://addons/terrainy/demo/juniper/trail/albedo.png" id="27_qbclx"]
+[ext_resource type="Texture2D" uid="uid://bieborrfe13ns" path="res://addons/terrainy/demo/juniper/trail/normal.png" id="28_w5otb"]
+[ext_resource type="Texture2D" uid="uid://dcvmt54dk33e" path="res://addons/terrainy/demo/juniper/trail/roughness.png" id="29_4mtpq"]
+[ext_resource type="Shader" uid="uid://btbwgkvtdppe3" path="res://addons/terrainy/demo/meltwater.gdshader" id="30_c1puo"]
+[ext_resource type="Script" uid="uid://b07en83mv1th3" path="res://addons/terrainy/demo/fly_walk.gd" id="31_2sowp"]
+
+[sub_resource type="Resource" id="Resource_0lqcc"]
+resource_name = "Granite"
+script = ExtResource("7_qy6jk")
+tint = Color(0.40784314, 0.40392157, 0.4117647, 1)
+albedo = ExtResource("4_ejatq")
+normal = ExtResource("5_1s1le")
+normal_strength = 1.08
+roughness_texture = ExtResource("6_7lc5o")
+roughness = 1.0
+tile_size = 25.0
+
+[sub_resource type="Resource" id="Resource_87rtm"]
+resource_name = "Sunlit shingle"
+script = ExtResource("7_qy6jk")
+tint = Color(0.7921569, 0.6509804, 0.45490196, 1)
+albedo = ExtResource("8_atsoy")
+normal = ExtResource("9_uqxbl")
+normal_strength = 0.68
+roughness_texture = ExtResource("10_jgko8")
+roughness = 1.0
+tile_size = 6.5
+
+[sub_resource type="Resource" id="Resource_8sekv"]
+resource_name = "Meadow"
+script = ExtResource("7_qy6jk")
+tint = Color(0.5176471, 0.62352943, 0.30588236, 1)
+albedo = ExtResource("11_ixmlr")
+normal = ExtResource("12_uucdb")
+normal_strength = 0.82
+roughness_texture = ExtResource("13_qtyip")
+roughness = 1.0
+tile_size = 16.0
+
+[sub_resource type="Resource" id="Resource_vnbyn"]
+resource_name = "Juniper scrub"
+script = ExtResource("7_qy6jk")
+tint = Color(0.3137255, 0.42745098, 0.27058825, 1)
+albedo = ExtResource("14_0j18b")
+normal = ExtResource("15_x5cee")
+normal_strength = 0.7
+roughness_texture = ExtResource("16_ig3gu")
+roughness = 1.0
+tile_size = 12.0
+
+[sub_resource type="Resource" id="Resource_0v22n"]
+resource_name = "Scree"
+script = ExtResource("7_qy6jk")
+tint = Color(0.5764706, 0.5686275, 0.57254905, 1)
+albedo = ExtResource("17_vksbo")
+normal = ExtResource("18_db7c8")
+normal_strength = 0.72
+roughness_texture = ExtResource("19_x3ntd")
+roughness = 1.0
+tile_size = 9.5
+
+[sub_resource type="Resource" id="Resource_k6tmt"]
+resource_name = "Snow"
+script = ExtResource("7_qy6jk")
+tint = Color(0.9372549, 0.96862745, 0.99215686, 1)
+albedo = ExtResource("20_b2ti6")
+normal = ExtResource("21_0oqfd")
+normal_strength = 0.7
+roughness_texture = ExtResource("22_si7hm")
+roughness = 1.0
+tile_size = 18.0
+
+[sub_resource type="Curve" id="Curve_8lcss"]
+_limits = [-1.0, 1.0, 0.0, 1.0]
+_data = [Vector2(0, -0.2), 0.0, 0.0, 0, 0, Vector2(0.3, 0.2), 1.2, 1.2, 0, 0, Vector2(1, 1), 0.3, 0.3, 0, 0]
+point_count = 3
+
+[sub_resource type="Curve3D" id="Curve3D_incpc"]
+_data = {
+"points": PackedVector3Array(1.5, 0, -5.5, -1.5, 0, 5.5, -3, 0, -112, -1, 0, -9.5, 1, 0, 9.5, -12, 0, -79, -2.3333333, 0, -7.8333335, 2.3333333, 0, 7.8333335, 3, 0, -55, 0.16666667, 0, -3.8333333, -0.16666667, 0, 3.8333333, 2, 0, -32),
+"tilts": PackedFloat32Array(0, 0, 0, 0)
+}
+point_count = 4
+
+[sub_resource type="Curve3D" id="Curve3D_xhale"]
+_data = {
+"points": PackedVector3Array(-2.1666667, 0, -4.3333335, 2.1666667, 0, 4.3333335, -10, 37.483665, -81, -2, 0, -8.166667, 2, 0, 8.166667, 3, 12.885855, -55, 2.5, 0, -7.6666665, -2.5, 0, 7.6666665, 2, 10.683819, -32, 1, 0, -6.8333335, -1, 0, 6.8333335, -12, 12.9524355, -9, -4, 0, -5.1666665, 4, 0, 5.1666665, -4, 10.035651, 9, -1.6666666, 0, -5.3333335, 1.6666666, 0, 5.3333335, 12, 7.6187444, 22, 1.3333334, 0, -7.1666665, -1.3333334, 0, 7.1666665, 6, 3.164035, 41, 0.33333334, 0, -4, -0.33333334, 0, 4, 4, 0.28733873, 65),
+"tilts": PackedFloat32Array(0, 0, 0, 0, 0, 0, 0, 0)
+}
+point_count = 8
+
+[sub_resource type="Curve3D" id="Curve3D_pukgm"]
+_data = {
+"points": PackedVector3Array(2.1666667, -0.16666667, 1, -2.1666667, 0.16666667, -1, 65, 12.838556, 67, 4, -0.3499999, 4, -4, 0.3499999, -4, 52, 13.148018, 61, 1.3333334, -0.7833333, 5.5, -1.3333334, 0.7833333, -5.5, 41, 13.892838, 43, -3.6666667, -1.2333332, 4, 3.6666667, 1.2333332, -4, 44, 17.106392, 28, -2.8333333, -0.48333326, 3.6666667, 2.8333333, 0.48333326, -3.6666667, 63, 21.554617, 19, 2.5, 0.2666664, 2.5333333, -2.5, -0.2666664, -2.5333333, 61, 19.429428, 6, 4.1666665, 0.6000001, 0.5, -4.1666665, -0.6000001, -0.5, 48, 18.309258, 3.8, 4.5, 1.5333334, 2.3, -4.5, -1.5333334, -2.3, 36, 15.586429, 3, 1.8333334, 1.1666665, 5.3333335, -1.8333334, -1.1666665, -5.3333335, 21, 8.806921, -10, -2.5, -0.44999996, 4.5, 2.5, 0.44999996, -4.5, 25, 9.083492, -29, -1.8333334, -0.5666666, 1.3333334, 1.8333334, 0.5666666, -1.3333334, 36, 11.613196, -37),
+"tilts": PackedFloat32Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+}
+point_count = 11
+
+[sub_resource type="Resource" id="Resource_4cifs"]
+resource_name = "Ochre trail"
+script = ExtResource("7_qy6jk")
+tint = Color(0.827451, 0.5764706, 0.3254902, 1)
+albedo = ExtResource("27_qbclx")
+normal = ExtResource("28_w5otb")
+normal_strength = 0.73
+roughness_texture = ExtResource("29_4mtpq")
+roughness = 1.0
+tile_size = 7.5
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_vkrxk"]
+render_priority = 0
+shader = ExtResource("30_c1puo")
+shader_parameter/deep = Color(0.035, 0.33, 0.43, 1)
+shader_parameter/shallows = Color(0.21, 0.76, 0.71, 1)
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_qyirc"]
+material = SubResource("ShaderMaterial_vkrxk")
+size = Vector2(2200, 2200)
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_mcghs"]
+sky_top_color = Color(0.2509804, 0.46666667, 0.6862745, 1)
+sky_horizon_color = Color(0.9137255, 0.7882353, 0.6784314, 1)
+sky_curve = 0.22
+ground_bottom_color = Color(0.5254902, 0.60784316, 0.7294118, 1)
+ground_horizon_color = Color(0.9137255, 0.7882353, 0.6784314, 1)
+
+[sub_resource type="Sky" id="Sky_1sftt"]
+sky_material = SubResource("ProceduralSkyMaterial_mcghs")
+
+[sub_resource type="Environment" id="Environment_3os5p"]
+background_mode = 2
+sky = SubResource("Sky_1sftt")
+ambient_light_source = 3
+ambient_light_energy = 0.53
+tonemap_mode = 3
+fog_enabled = true
+fog_light_color = Color(0.73333335, 0.84313726, 0.9098039, 1)
+fog_density = 0.00058
+fog_sky_affect = 0.25
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_hfofr"]
+
+[node name="JuniperPass" type="Node3D" unique_id=869577236]
+
+[node name="Terrain" type="Node3D" parent="." unique_id=1098132069]
+script = ExtResource("1_ksm2o")
+size = 320.0
+noise_seed = 128
+data = ExtResource("2_dd3m5")
+
+[node name="Lake bed" type="Node" parent="Terrain" unique_id=651653371]
+script = ExtResource("2_6j5dc")
+height = -7.0
+form = 0
+
+[node name="Granite" type="Node" parent="Terrain" unique_id=1275006241]
+script = ExtResource("3_dd3m5")
+material = SubResource("Resource_0lqcc")
+slope_blend = 9.0
+height_to = 100.0
+
+[node name="Shingle" type="Node" parent="Terrain" unique_id=359411023]
+script = ExtResource("3_dd3m5")
+material = SubResource("Resource_87rtm")
+slope_to = 60.0
+slope_blend = 9.0
+height_to = 2.2
+height_blend = 1.0
+ragged = 1.0
+
+[node name="Meadow grass" type="Node" parent="Terrain" unique_id=1619868947]
+script = ExtResource("3_dd3m5")
+material = SubResource("Resource_8sekv")
+slope_to = 27.0
+slope_blend = 9.0
+height_from = 2.2
+height_to = 22.0
+height_blend = 1.5
+ragged = 2.0
+
+[node name="Juniper scrub" type="Node" parent="Terrain" unique_id=1647267929]
+script = ExtResource("3_dd3m5")
+material = SubResource("Resource_vnbyn")
+slope_to = 32.0
+slope_blend = 9.0
+height_from = 17.0
+height_to = 31.0
+height_blend = 4.0
+ragged = 2.0
+
+[node name="Scree" type="Node" parent="Terrain" unique_id=1406823020]
+script = ExtResource("3_dd3m5")
+material = SubResource("Resource_0v22n")
+slope_to = 46.0
+slope_blend = 9.0
+height_from = 31.0
+height_blend = 4.0
+ragged = 2.0
+
+[node name="Snow" type="Node" parent="Terrain" unique_id=1223682136]
+script = ExtResource("3_dd3m5")
+material = SubResource("Resource_k6tmt")
+slope_to = 42.0
+height_from = 45.0
+height_to = 150.0
+height_blend = 6.0
+ragged = 6.0
+
+[node name="Valley floor" type="Node3D" parent="Terrain" unique_id=1507367491]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -48)
+script = ExtResource("23_vye04")
+size = Vector2(420, 420)
+
+[node name="Raise" type="Node" parent="Terrain/Valley floor" unique_id=1443615534]
+script = ExtResource("2_6j5dc")
+height = 17.0
+
+[node name="Roughen" type="Node" parent="Terrain/Valley floor" unique_id=1139909529]
+script = ExtResource("24_a8vq6")
+amount = 1.8
+feature_size = 43.5
+detail = 3
+toward_middle = 1.0
+noise_seed = 13
+
+[node name="Mountains" type="Node3D" parent="Terrain" unique_id=644378499]
+
+[node name="West summit" type="Node3D" parent="Terrain/Mountains" unique_id=2139383243]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -55, 0, -82)
+script = ExtResource("23_vye04")
+size = Vector2(138.8, 138.8)
+
+[node name="Raise" type="Node" parent="Terrain/Mountains/West summit" unique_id=2119413220]
+script = ExtResource("2_6j5dc")
+height = 30.0
+form = 3
+
+[node name="Roughen" type="Node" parent="Terrain/Mountains/West summit" unique_id=1411603489]
+script = ExtResource("24_a8vq6")
+style = 1
+amount = 13.0
+feature_size = 23.3
+detail = 5
+toward_middle = 1.0
+noise_seed = 142
+
+[node name="North saddle" type="Node3D" parent="Terrain/Mountains" unique_id=2080372162]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13, 0, -104)
+script = ExtResource("23_vye04")
+size = Vector2(105, 105)
+
+[node name="Raise" type="Node" parent="Terrain/Mountains/North saddle" unique_id=1523415153]
+script = ExtResource("2_6j5dc")
+height = 43.0
+form = 3
+
+[node name="Roughen" type="Node" parent="Terrain/Mountains/North saddle" unique_id=1386440071]
+script = ExtResource("24_a8vq6")
+style = 1
+amount = 9.0
+feature_size = 23.3
+detail = 5
+toward_middle = 1.0
+noise_seed = 425
+
+[node name="East summit" type="Node3D" parent="Terrain/Mountains" unique_id=1239780106]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0, -91)
+script = ExtResource("23_vye04")
+size = Vector2(129.2, 129.2)
+
+[node name="Raise" type="Node" parent="Terrain/Mountains/East summit" unique_id=778454843]
+script = ExtResource("2_6j5dc")
+height = 62.0
+form = 3
+
+[node name="Roughen" type="Node" parent="Terrain/Mountains/East summit" unique_id=313863081]
+script = ExtResource("24_a8vq6")
+style = 1
+amount = 14.0
+feature_size = 23.3
+detail = 5
+toward_middle = 1.0
+noise_seed = 415
+
+[node name="Granite spur" type="Node3D" parent="Terrain/Mountains" unique_id=532594881]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 87, 0, -39)
+script = ExtResource("23_vye04")
+size = Vector2(114, 114)
+
+[node name="Raise" type="Node" parent="Terrain/Mountains/Granite spur" unique_id=1878658304]
+script = ExtResource("2_6j5dc")
+height = 47.2
+form = 3
+
+[node name="Roughen" type="Node" parent="Terrain/Mountains/Granite spur" unique_id=528546760]
+script = ExtResource("24_a8vq6")
+style = 1
+amount = 10.0
+feature_size = 23.3
+detail = 5
+toward_middle = 1.0
+noise_seed = 5
+
+[node name="West ridge" type="Node3D" parent="Terrain/Mountains" unique_id=722566473]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -95, 0, -18)
+script = ExtResource("23_vye04")
+size = Vector2(116, 116)
+
+[node name="Raise" type="Node" parent="Terrain/Mountains/West ridge" unique_id=1036096659]
+script = ExtResource("2_6j5dc")
+height = 39.0
+form = 3
+
+[node name="Roughen" type="Node" parent="Terrain/Mountains/West ridge" unique_id=886631494]
+script = ExtResource("24_a8vq6")
+style = 1
+amount = 9.0
+feature_size = 23.3
+detail = 5
+toward_middle = 1.0
+noise_seed = 17
+
+[node name="Lowlands" type="Node3D" parent="Terrain" unique_id=324651073]
+
+[node name="Meadow" type="Node3D" parent="Terrain/Lowlands" unique_id=3936070]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -48.9, 0, 5)
+script = ExtResource("23_vye04")
+size = Vector2(154.6, 154.6)
+
+[node name="Raise" type="Node" parent="Terrain/Lowlands/Meadow" unique_id=441002850]
+script = ExtResource("2_6j5dc")
+height = 13.4
+
+[node name="Roughen" type="Node" parent="Terrain/Lowlands/Meadow" unique_id=424470112]
+script = ExtResource("24_a8vq6")
+amount = 2.2
+feature_size = 43.5
+detail = 3
+toward_middle = 1.0
+noise_seed = 90
+
+[node name="Lookout hill" type="Node3D" parent="Terrain/Lowlands" unique_id=1978393257]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 60, 0, 22)
+script = ExtResource("23_vye04")
+size = Vector2(126, 126)
+
+[node name="Raise" type="Node" parent="Terrain/Lowlands/Lookout hill" unique_id=1097257937]
+script = ExtResource("2_6j5dc")
+height = 17.5
+
+[node name="Roughen" type="Node" parent="Terrain/Lowlands/Lookout hill" unique_id=1091156463]
+script = ExtResource("24_a8vq6")
+amount = 2.4
+feature_size = 43.5
+detail = 3
+toward_middle = 1.0
+noise_seed = 96
+
+[node name="Headland" type="Node3D" parent="Terrain/Lowlands" unique_id=1989594520]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 67, 0, 62)
+script = ExtResource("23_vye04")
+size = Vector2(91.200005, 91.200005)
+
+[node name="Raise" type="Node" parent="Terrain/Lowlands/Headland" unique_id=861516662]
+script = ExtResource("2_6j5dc")
+height = 10.6
+
+[node name="Roughen" type="Node" parent="Terrain/Lowlands/Headland" unique_id=671520005]
+script = ExtResource("24_a8vq6")
+amount = 1.5
+feature_size = 43.5
+detail = 3
+toward_middle = 1.0
+noise_seed = 91
+
+[node name="Pine island" type="Node3D" parent="Terrain/Lowlands" unique_id=206756129]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -43.9, 0, 105.200005)
+script = ExtResource("23_vye04")
+size = Vector2(76.3, 58.3)
+
+[node name="Raise" type="Node" parent="Terrain/Lowlands/Pine island" unique_id=25565341]
+script = ExtResource("2_6j5dc")
+height = 20.1
+form = 4
+custom_form = SubResource("Curve_8lcss")
+
+[node name="Roughen" type="Node" parent="Terrain/Lowlands/Pine island" unique_id=54558157]
+script = ExtResource("24_a8vq6")
+amount = 2.0
+feature_size = 12.5
+detail = 3
+toward_middle = 1.0
+noise_seed = 45
+
+[node name="The Narrows" type="Path3D" parent="Terrain" unique_id=997135737]
+curve = SubResource("Curve3D_incpc")
+script = ExtResource("25_q88u2")
+width = 41.0
+softness = 0.66
+
+[node name="Dig" type="Node" parent="Terrain/The Narrows" unique_id=304781007]
+script = ExtResource("2_6j5dc")
+height = -1.15
+
+[node name="Roughen" type="Node" parent="Terrain/The Narrows" unique_id=1138096318]
+script = ExtResource("24_a8vq6")
+amount = 3.0
+feature_size = 125.0
+detail = 3
+toward_middle = 1.0
+
+[node name="Meltwater river" type="Path3D" parent="Terrain" unique_id=1422735380]
+curve = SubResource("Curve3D_xhale")
+script = ExtResource("25_q88u2")
+width = 28.0
+softness = 0.66
+
+[node name="Riverbed" type="Node" parent="Terrain/Meltwater river" unique_id=190359206]
+script = ExtResource("26_sq7bm")
+follow_ground = false
+offset = -21.5
+only = 1
+
+[node name="Pass road" type="Path3D" parent="Terrain" unique_id=1748141219]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.7008095, 0, -1.592804)
+curve = SubResource("Curve3D_pukgm")
+script = ExtResource("25_q88u2")
+width = 17.1
+softness = 0.63
+
+[node name="Road bed" type="Node" parent="Terrain/Pass road" unique_id=720428483]
+script = ExtResource("26_sq7bm")
+even_out = 30.0
+
+[node name="Ochre trail" type="Node" parent="Terrain/Pass road" unique_id=882696674]
+script = ExtResource("3_dd3m5")
+material = SubResource("Resource_4cifs")
+
+[node name="Lake" type="MeshInstance3D" parent="." unique_id=733276133]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.11167526, 0, -0.03779602)
+cast_shadow = 0
+mesh = SubResource("PlaneMesh_qyirc")
+
+[node name="Late sun" type="DirectionalLight3D" parent="." unique_id=1541113333]
+transform = Transform3D(0.6819984, 0.49878204, -0.53487825, 0, 0.7313537, 0.6819984, 0.7313537, -0.46512178, 0.49878204, 0, 0, 0)
+light_color = Color(1, 0.8980392, 0.76862746, 1)
+light_energy = 1.18
+light_angular_distance = 0.75
+shadow_enabled = true
+directional_shadow_max_distance = 390.0
+
+[node name="Alpine sky" type="WorldEnvironment" parent="." unique_id=1142817399]
+environment = SubResource("Environment_3os5p")
+
+[node name="Visitor" type="CharacterBody3D" parent="." unique_id=765465811]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 21.946468, 0)
+script = ExtResource("31_2sowp")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Visitor" unique_id=1324032202]
+shape = SubResource("SphereShape3D_hfofr")
+
+[node name="Neck" type="Node3D" parent="Visitor" unique_id=1034874585]
+
+[node name="Overlook" type="Camera3D" parent="Visitor/Neck" unique_id=373660509]
+current = true
+fov = 49.0
+far = 1400.0

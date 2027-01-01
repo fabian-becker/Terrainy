@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://1jerrlixrck1"
+path="res://.godot/imported/stack.glsl-b9055f02494084d2981257dfe5767c08.res"
+
+[deps]
+
+source_file="res://addons/terrainy/shaders/stack.glsl"
+dest_files=["res://.godot/imported/stack.glsl-b9055f02494084d2981257dfe5767c08.res"]
+
+[params]
+

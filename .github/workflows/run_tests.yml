@@ -20,6 +20,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # The demo's textures. Without them the demo loads with errors, and any error fails the run.
+          lfs: true
 
       - name: Cache Godot
         id: godot-cache
@@ -43,29 +46,19 @@ jobs:
       - name: Import project
         run: ~/godot/godot --headless --path . --import
 
-      # CI gates the CPU paths; the GPU parity cases skip here (no RenderingDevice) and run
-      # locally / nightly via addons/terrainy/tests/run_gpu_parity.sh, which fails on a skip so a
-      # silent skip is never a pass. A pixel-level check of the terrain material shader needs a
-      # rendered frame and a real GPU, so it is not part of this job.
+      # There is no GPU here, so this covers what a game without one needs: the saved ground, its
+      # queries and its collision. The tests that compute terrain say "skip"; run them locally, in a
+      # window (see README.md).
       - name: Run headless tests
         run: |
           set -o pipefail
           ~/godot/godot --headless --path . \
             --script res://addons/terrainy/tests/run_tests.gd 2>&1 | tee test_output.txt
 
-      - name: Verify harness rejects script runtime errors
-        if: always()
-        run: |
-          set -o pipefail
-          ~/godot/godot --headless --path . \
-            --script res://addons/terrainy/tests/verify_harness.gd 2>&1 | tee harness_output.txt
-
       - name: Upload test output
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: headless-test-output
-          path: |
-            test_output.txt
-            harness_output.txt
+          path: test_output.txt
           if-no-files-found: ignore
