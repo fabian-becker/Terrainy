@@ -4,16 +4,33 @@
 tree. Trace a road across it, then move the mountain: the road follows. The whole terrain is computed on the
 GPU on every edit, so what you drag is what you see.
 
-![Juniper Pass: a mountain trail above a river gorge on a small island](docs/juniper_pass.png)
+![An alpine valley with a river, a lake and a road, made with Terrainy](demo.png)
 
 > **Coming from 0.7 or earlier?** Terrainy 1.0 is a new node model, and scenes made with older versions do not open in it.
 > Stay on [0.7.0](https://github.com/fabian-becker/Terrainy/releases/tag/0.7.0) for those, or delete `addons/terrainy`
 > before you install 1.0 and build the terrain again.
 > See [what is not there yet](#not-there-yet).
 
+## See it work
+
+**Move the hill, and the road follows.**
+
+![Dragging a hill across an island in the Godot editor while the road stays on the ground](docs/media/move_hill_road_follows.gif)
+
+**Every shape is a node.** Select it in the tree or click the ground, then drag it or pull its handles.
+
+![A road selected in the Godot editor, with its points and its width on the ground](docs/media/editor_road.png)
+
+**Pick the relief by its picture.** Six styles, and as many of them on top of each other as you like.
+
+![The styles of a Roughen node as pictures in the Inspector](docs/media/editor_relief_styles.png)
+
+The pictures use CC0 textures and a sky from [Poly Haven](https://polyhaven.com). They and the water are not part of
+the plugin.
+
 ## Installation
 
-1. Download `terrainy_1.0.0.zip` from the [releases](https://github.com/fabian-becker/Terrainy/releases) and extract
+1. Download `terrainy_<version>.zip` from the [latest release](https://github.com/fabian-becker/Terrainy/releases/latest) and extract
    it into your Godot project. It holds the plugin without the demo and the tests. From a checkout,
    `python tools/package_plugin.py` builds the same file as `dist/terrainy.zip`.
 2. Enable **Terrainy** in *Project Settings → Plugins*.
@@ -47,6 +64,8 @@ Terrain
 handles are in the [manual](addons/terrainy/README.md).
 
 ## Juniper Pass
+
+![Juniper Pass: a mountain trail above a river gorge on a small island](docs/juniper_pass.png)
 
 Press **F5** in this checkout to walk and fly through the demo, or open
 [juniper_pass.tscn](addons/terrainy/demo/juniper_pass.tscn) to edit it. Try to drag *West summit*, widen
