@@ -69,7 +69,7 @@ func _run_rt(stack: EncodedStack, id: int) -> void:
 	var side := stack.cells / CHUNK
 	_make_textures_rt(stack)
 	_reserve_rt(HEIGHTS, n * n * 4 * HEIGHT_LAYERS)
-	_reserve_rt(SPLATS, n * n * 16)
+	_reserve_rt(SPLATS, n * n * 4 * stack.splat_layers())
 	_reserve_rt(CHUNKS, side * side * 16)
 	_reserve_rt(GROUND, stack.points.size())
 	_write_rt(WHERES, stack.wheres.data_array)

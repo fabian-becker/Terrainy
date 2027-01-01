@@ -5,6 +5,8 @@ extends RefCounted
 
 ## Bytes of one [code]Step[/code] push constant.
 const STEP_BYTES := 64
+## Where in it the number of splat layers is.
+const LAYERS_AT := 56
 
 ## Cells per side; there are [code]cells + 1[/code] height samples.
 var cells := 0
@@ -35,7 +37,12 @@ func samples() -> int:
 func splat_layers() -> int:
 	return maxi(ceili(materials.size() / 4.0), 2)
 
+## Last thing to do: only now is it known how many materials there are.
 func seal() -> void:
+	for i in steps.size():
+		var step := steps[i]
+		step.encode_s32(LAYERS_AT, splat_layers())
+		steps[i] = step
 	var all := PackedByteArray()
 	for part: StreamPeerBuffer in [wheres, ops, noises]:
 		all.append_array(part.data_array)

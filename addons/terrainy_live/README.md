@@ -72,7 +72,8 @@ await terrain.settled                # after changing nodes from code
 ## Needs
 
 - **Editing** needs Forward+ or Mobile. Compatibility and headless show and collide with the saved ground.
-- At most 4096 × 4096 cells and 16 materials per terrain.
+- At most 4096 × 4096 cells and 256 materials per terrain. A point of the ground takes one byte for each
+  material in use; the textures take far more, about 50 MB for a material at 2048 px.
 
 ## Tests
 

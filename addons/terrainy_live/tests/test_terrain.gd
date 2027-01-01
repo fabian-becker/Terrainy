@@ -30,6 +30,50 @@ func test_materials_are_shared() -> void:
 	await settle(g)
 	t.check("20 surfaces, one slot", g._stack.materials.size() == 1, g._stack.materials.size())
 
+func test_forty_materials() -> void:
+	var g := terrain()
+	effect(g, TerrainSurface, {"material": TerrainMaterial.new()})
+	await settle(g)
+	t.check("few materials, little memory", g._stack.splat_layers() == 2)
+	# A field of squares, each with a material of its own.
+	var squares := []
+	for i in 39:
+		var where := Vector3(i % 8 * 14 - 49, 0, i / 8 * 14 - 49)
+		squares.append(area(g, where, Vector2(10, 10)))
+		effect(squares[i], TerrainSurface, {"material": TerrainMaterial.new()})
+	await settle(g)
+	t.check("the storage grows", g._stack.materials.size() == 40 and g._stack.splat_layers() == 10, g._stack.splat_layers())
+	var splats: Array = g._gpu.read_maps()["splats"]
+	t.check("so do the maps", splats.size() == 10, splats.size())
+	var weights := func(at: Vector3) -> Array:
+		var out := []
+		for image: Image in splats:
+			var c := image.get_pixel(int(at.x) + 64, int(at.z) + 64)
+			out.append_array([c.r, c.g, c.b, c.a])
+		return out
+	var wrong := 0
+	for i in 39:
+		var found: Array = weights.call(squares[i].position)
+		for slot in found.size():
+			if absf(found[slot] - (1.0 if slot == i + 1 else 0.0)) > 0.01:
+				wrong += 1
+	t.check("each square has its own material and nothing else", wrong == 0, wrong)
+	t.near("between them lies the first one", weights.call(Vector3(-42, 0, -42))[0], 1.0)
+	for square in squares.slice(2):
+		square.free()
+	await settle(g)
+	splats = g._gpu.read_maps()["splats"]
+	t.check("and it shrinks again", splats.size() == 2 and g._stack.materials.size() == 3, splats.size())
+	t.near("with the right material", weights.call(squares[1].position)[2], 1.0)
+
+func test_more_materials_than_there_is_room_for() -> void:
+	var g := terrain()
+	for i in 258:
+		effect(g, TerrainSurface, {"material": TerrainMaterial.new()})
+	t.root.add_child(g)
+	t.check("256, and a warning for the rest", preload("res://addons/terrainy_live/core/stack_encoder.gd").encode(g).materials.size() == 256)
+	await settle(g)
+
 func test_collision_is_the_ground() -> void:
 	for cell: float in [1.0, 0.37, 2.5]:
 		var g := terrain(128 * cell, cell)

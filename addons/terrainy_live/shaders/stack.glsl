@@ -32,7 +32,7 @@ struct Noise {
 };
 
 layout(set = 0, binding = 0, std430) buffer Heights { float h[]; };
-layout(set = 0, binding = 1, std430) buffer Splats { uvec4 splat[]; };
+layout(set = 0, binding = 1, std430) buffer Splats { uint splat[]; };                // splat_layers per sample, four materials each
 layout(set = 0, binding = 2, std430) buffer Chunks { vec4 chunks[]; };       // min, max, hash bits
 layout(set = 0, binding = 3, std430) readonly buffer Wheres { Where wheres[]; };
 layout(set = 0, binding = 4, std430) readonly buffer Ops { Op ops[]; };
@@ -61,6 +61,7 @@ const int STAGE_SURFACE = 6;
 const int STAGE_OUTPUT = 7;
 const int STAGE_CHUNKS = 8;
 const int STAGE_FALL = 9;
+const int STAGE_UNCOVER = 10;
 
 const int OP_RAISE = 0;
 const int OP_LEVEL = 1;
@@ -72,6 +73,7 @@ const int LUT_SIZE = 256;
 const int BLOCK = 16;
 
 int at(int layer, ivec2 p) { return (layer * pc.n + p.y) * pc.n + p.x; }
+int splat_at(ivec2 p) { return (p.y * pc.n + p.x) * pc.splat_layers; }
 float height(ivec2 p) { return h[at(0, clamp(p, ivec2(0), ivec2(pc.n - 1)))]; }
 
 float curve(int from, float x) {
@@ -195,7 +197,11 @@ void change_height(ivec2 g, vec2 p) {
 	}
 }
 
+// Surfaces come topmost first. Each takes its share of what is still uncovered, so it only ever
+// touches its own material, however many there are. That rest is kept where the blur had its scratch.
 void paint_surface(ivec2 g, vec2 p) {
+	int rest = at(1, g);
+	if (h[rest] < 0.002) return;
 	Op o = ops[pc.op];
 	float a = find_here(o.where, p).weight * o.f0;
 	if (a <= 0.0) return;
@@ -203,13 +209,11 @@ void paint_surface(ivec2 g, vec2 p) {
 	if (o.f7 > 0.0) y += noise_at(o.i1, p) * o.f7;
 	a *= within(degrees(acos(clamp(normal_at(g).y, 0.0, 1.0))), o.f1, o.f2, o.f3) * within(y, o.f4, o.f5, o.f6);
 	if (a <= 0.0) return;
-	uvec4 packed = splat[g.y * pc.n + g.x];
-	for (int k = 0; k < 4; k++) {
-		vec4 v = unpackUnorm4x8(packed[k]) * (1.0 - a);
-		if (o.i0 / 4 == k) v[o.i0 % 4] += a;
-		packed[k] = packUnorm4x8(v);
-	}
-	splat[g.y * pc.n + g.x] = packed;
+	int s = splat_at(g) + o.i0 / 4;
+	vec4 v = unpackUnorm4x8(splat[s]);
+	v[o.i0 % 4] += a * h[rest];
+	splat[s] = packUnorm4x8(v);
+	h[rest] *= 1.0 - a;
 }
 
 void main() {
@@ -258,7 +262,7 @@ void main() {
 	vec2 p = vec2(pc.origin) + vec2(g) * pc.cell;
 	if (pc.stage == STAGE_CLEAR) {
 		h[at(0, g)] = 0.0;
-		splat[g.y * pc.n + g.x] = uvec4(0u);
+		for (int k = 0; k < pc.splat_layers; k++) splat[splat_at(g) + k] = 0u;
 	} else if (pc.stage == STAGE_HEIGHT) {
 		change_height(g, p);
 	} else if (pc.stage == STAGE_BLUR_X || pc.stage == STAGE_BLUR_Z) {
@@ -272,12 +276,13 @@ void main() {
 			total += w;
 		}
 		h[at(pc.dst, g)] = sum / total;
+	} else if (pc.stage == STAGE_UNCOVER) {
+		h[at(1, g)] = 1.0;
 	} else if (pc.stage == STAGE_SURFACE) {
 		paint_surface(g, p);
 	} else if (pc.stage == STAGE_OUTPUT) {
 		imageStore(out_height, g, vec4(h[at(0, g)]));
 		imageStore(out_normal, g, vec4(normal_at(g).xz, 0.0, 0.0));
-		uvec4 packed = splat[g.y * pc.n + g.x];
-		for (int k = 0; k < pc.splat_layers; k++) imageStore(out_splat, ivec3(g, k), unpackUnorm4x8(packed[k]));
+		for (int k = 0; k < pc.splat_layers; k++) imageStore(out_splat, ivec3(g, k), unpackUnorm4x8(splat[splat_at(g) + k]));
 	}
 }

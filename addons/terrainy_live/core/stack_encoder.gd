@@ -11,13 +11,14 @@ extends RefCounted
 
 const EncodedStack = preload("res://addons/terrainy_live/core/encoded_stack.gd")
 
-enum Stage { CLEAR, HEIGHT, BLUR_X, BLUR_Z, GROUND, EVEN, SURFACE, OUTPUT, CHUNKS, FALL }
+enum Stage { CLEAR, HEIGHT, BLUR_X, BLUR_Z, GROUND, EVEN, SURFACE, OUTPUT, CHUNKS, FALL, UNCOVER }
 
 const CHUNK := 64
 const LUT_SIZE := 256
 ## Route segments under one bounding box.
 const BLOCK := 16
-const MAX_MATERIALS := 16
+## As many layers as every GPU can put in one texture array. Only those in use cost anything.
+const MAX_MATERIALS := 256
 const MAX_BLUR := 64
 
 ## Where an effect acts, as the encoder needs it while it walks the tree.
@@ -54,8 +55,7 @@ func _encode(terrain: Terrain) -> EncodedStack:
 	everywhere.id = _put_where([0, 0, -1, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0, 0, 0, 0])
 	everywhere.rect = full
 	_walk(terrain, everywhere)
-	for entry in _surfaces:
-		_surface(entry[0], entry[1])
+	_cover(full)
 	_step(Stage.OUTPUT, full)
 	var side := out.cells / CHUNK
 	_step(Stage.CHUNKS, Rect2i(0, 0, side, side))
@@ -180,16 +180,30 @@ func _level(effect: TerrainLevel, place: Place) -> void:
 			_step(Stage.EVEN, Rect2i(0, 0, 1, 1), 0, 0, 0, roundi(effect.even_out * 0.5 / place.spacing), place.first_point, place.point_count)
 	_height(_put_op([place.id, 1, effect.only, source], [target, effect.strength]), place)
 
-func _surface(effect: TerrainSurface, place: Place) -> void:
+## The materials are numbered in tree order, but the surfaces run from the top down.
+func _cover(full: Rect2i) -> void:
+	var slots := PackedInt32Array()
+	for entry in _surfaces:
+		slots.append(_slot(entry[0]))
+	if not out.materials.is_empty():
+		_step(Stage.UNCOVER, full)
+	for i in range(_surfaces.size() - 1, -1, -1):
+		if slots[i] >= 0:
+			_surface(_surfaces[i][0], _surfaces[i][1], slots[i])
+
+func _slot(effect: TerrainSurface) -> int:
 	if effect.material == null:
-		return
+		return -1
 	var slot := out.materials.find(effect.material)
 	if slot < 0:
 		if out.materials.size() == MAX_MATERIALS:
 			push_warning("[Terrainy] A terrain can use %d materials; '%s' is left out." % [MAX_MATERIALS, effect.name])
-			return
+			return -1
 		slot = out.materials.size()
 		out.materials.append(effect.material)
+	return slot
+
+func _surface(effect: TerrainSurface, place: Place, slot: int) -> void:
 	var ragged := _noise(0, 9.0, 3, 0.0, 1.0, 101) if effect.ragged > 0.0 else 0
 	_step(Stage.SURFACE, place.rect, _put_op([place.id, 4, slot, ragged], [effect.strength, effect.slope_from, effect.slope_to,
 		effect.slope_blend, effect.height_from, effect.height_to, effect.height_blend, effect.ragged]))
@@ -235,6 +249,6 @@ func _step(stage: Stage, rect: Rect2i, op := 0, src := 0, dst := 0, r := 0, firs
 		return
 	var pc := StreamPeerBuffer.new()
 	_put(pc, [stage, op, rect.position.x, rect.position.y, rect.size.x, rect.size.y, out.samples(), src, dst, r, float(out.cell),
-		-0.5 * out.cell * out.cells, first, count, out.splat_layers(), 0])
+		-0.5 * out.cell * out.cells, first, count, 0, 0])
 	out.steps.append(pc.data_array)
 	out.groups.append(Vector3i(ceili(count / 64.0), 1, 1) if count > 0 else Vector3i(ceili(rect.size.x / 8.0), ceili(rect.size.y / 8.0), 1))

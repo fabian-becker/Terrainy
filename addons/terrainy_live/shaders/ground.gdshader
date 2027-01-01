@@ -14,8 +14,8 @@ uniform float skirt = 16.0;
 uniform int revision = 0;
 
 uniform int surface_count = 0;
-uniform vec4 surface_tint[16] : source_color;
-uniform vec4 surface_look[16]; // 1 / tile size, normal strength, roughness
+uniform vec4 surface_tint[256] : source_color;
+uniform vec4 surface_look[256]; // 1 / tile size, normal strength, roughness
 uniform sampler2DArray albedo_maps : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray detail_maps : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray roughness_maps : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -79,7 +79,13 @@ void fragment() {
 	float rest = 1.0;
 	vec4 weights = vec4(0.0);
 	for (int i = 0; i < surface_count; i++) {
-		if (i % 4 == 0) weights = textureLod(splat_map, vec3(uv, float(i / 4)), 0.0);
+		if (i % 4 == 0) {
+			weights = textureLod(splat_map, vec3(uv, float(i / 4)), 0.0);
+			if (all(lessThan(weights, vec4(0.004)))) {
+				i += 3;
+				continue;
+			}
+		}
 		float w = weights[i % 4];
 		if (w < 0.004) continue;
 		Look look = look_at_ground(i, n, side, dx, dy);

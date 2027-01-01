@@ -1,10 +1,12 @@
 extends RefCounted
 
-## Packs the textures of up to 16 [TerrainMaterial]s into three texture arrays, one layer each, and
+## Packs the textures of the [TerrainMaterial]s into three texture arrays, one layer each, and
 ## sets everything about them on the ground material. Sizes and formats may differ: every layer is
 ## brought to the largest size, up to [constant MAX_SIZE].
 
 const MAX_SIZE := 2048
+## Length of the lists in ground.gdshader.
+const SLOTS := 256
 
 var _key: Array = []
 
@@ -16,8 +18,8 @@ func apply(materials: Array[TerrainMaterial], to: ShaderMaterial) -> void:
 		tints.append(m.tint)
 		looks.append(Vector4(1.0 / m.tile_size, m.normal_strength, m.roughness, 0.0))
 		key.append([m.albedo, m.normal, m.roughness_texture])
-	tints.resize(16)
-	looks.resize(16)
+	tints.resize(SLOTS)
+	looks.resize(SLOTS)
 	to.set_shader_parameter("surface_count", materials.size())
 	to.set_shader_parameter("surface_tint", tints)
 	to.set_shader_parameter("surface_look", looks)
