@@ -19,17 +19,13 @@ run/main_scene="res://addons/terrainy_live/demo/juniper_pass.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 config/icon="res://logo.png"
 
-[autoload]
-
-TerrainyPaintBundleFormat="*res://addons/terrainy/paint_bundle_format.gd"
-
 [dotnet]
 
 project/assembly_name="terrainy"
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/terrainy/plugin.cfg", "res://addons/terrainy_live/plugin.cfg")
+enabled=PackedStringArray("res://addons/terrainy_live/plugin.cfg")
 
 [input]
 
