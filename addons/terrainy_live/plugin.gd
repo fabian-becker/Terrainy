@@ -8,6 +8,7 @@ const DrawTool = preload("res://addons/terrainy_live/editor/draw_tool.gd")
 const Placement = preload("res://addons/terrainy_live/editor/placement.gd")
 const Picking = preload("res://addons/terrainy_live/editor/picking.gd")
 const Gizmos = preload("res://addons/terrainy_live/editor/gizmos.gd")
+const StyleGrid = preload("res://addons/terrainy_live/editor/style_grid.gd")
 
 static var _effects := {
 	"Raise": TerrainRaise,
@@ -22,6 +23,7 @@ enum Item { CREATE, DRAW = 10, EFFECT = 100 }
 
 var _menu: MenuButton
 var _gizmos: Gizmos
+var _style_grid: StyleGrid
 var _tool: DrawTool
 var _camera: Camera3D
 var _outlined := []
@@ -43,6 +45,8 @@ func _enter_tree() -> void:
 	_gizmos = Gizmos.new()
 	_gizmos.undo = get_undo_redo()
 	add_node_3d_gizmo_plugin(_gizmos)
+	_style_grid = StyleGrid.new()
+	add_inspector_plugin(_style_grid)
 	set_input_event_forwarding_always_enabled()
 	set_force_draw_over_forwarding_enabled()
 	EditorInterface.get_selection().selection_changed.connect(_on_selection_changed)
@@ -53,6 +57,7 @@ func _exit_tree() -> void:
 	stop_drawing()
 	EditorInterface.get_selection().selection_changed.disconnect(_on_selection_changed)
 	remove_node_3d_gizmo_plugin(_gizmos)
+	remove_inspector_plugin(_style_grid)
 	remove_control_from_container(CONTAINER_SPATIAL_EDITOR_MENU, _menu)
 	_menu.queue_free()
 

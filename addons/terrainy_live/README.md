@@ -43,6 +43,7 @@ selected area, path or terrain.
 | **Shift+5** River | The same. The bed only ever goes down, from whichever end is higher. Ctrl+Shift+wheel changes the depth. |
 | **Shift+6** Ridge | The same, for a mountain chain or a dam. Ctrl+Shift+wheel changes the height. |
 | **Esc** | Drops the shape in progress, then leaves the tool. |
+| Style of a Roughen | Pick it by its picture in the Inspector. |
 | Click on the ground | Selects the area or path that shapes it most there. |
 | Handles | Size and height of an area (Shift keeps the proportions), width of a path. |
 

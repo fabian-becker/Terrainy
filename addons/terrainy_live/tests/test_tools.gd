@@ -304,3 +304,9 @@ func test_a_click_selects_what_shapes_the_ground_most() -> void:
 	t.check("nothing there: the terrain", Picking.what_made(g, Vector3(-125, 0, 125)) == g)
 	hill.visible = false
 	t.check("not what is hidden", Picking.what_made(g, Vector3(40, 0, 0)) != hill)
+
+func test_every_style_has_its_picture() -> void:
+	var sheet: Texture2D = load("res://addons/terrainy_live/icons/styles.webp")
+	var styles := TerrainRoughen.Style.size()
+	t.check("one picture for each style, run icons/make_styles.gd after adding one", sheet.get_width() == 160 * styles and sheet.get_height() == 120, sheet.get_size())
+	t.check("they are numbered as they lie", TerrainRoughen.Style.values() == range(styles))
