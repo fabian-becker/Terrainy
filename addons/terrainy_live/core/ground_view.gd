@@ -8,8 +8,8 @@ const ChunkMesh = preload("res://addons/terrainy_live/core/chunk_mesh.gd")
 const SurfaceTextures = preload("res://addons/terrainy_live/core/surface_textures.gd")
 const SHADER = preload("res://addons/terrainy_live/shaders/ground.gdshader")
 const CHUNK := 64
-## Depth of the skirts, in cells: twice the cells of the coarsest chunk mesh.
-const SKIRT := 32.0
+## Depth of the skirts, in cells: one cell of the coarsest chunk mesh.
+const SKIRT := 16.0
 
 var material := ShaderMaterial.new()
 var _textures := SurfaceTextures.new()

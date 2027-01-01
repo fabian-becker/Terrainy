@@ -10,7 +10,7 @@ uniform sampler2DArray splat_map : filter_linear, repeat_disable;
 uniform mat4 to_terrain;
 uniform float size = 256.0;
 uniform int samples = 257;
-uniform float skirt = 32.0;
+uniform float skirt = 16.0;
 uniform int revision = 0;
 
 uniform int surface_count = 0;
@@ -26,10 +26,9 @@ void vertex() {
 	ground = (to_terrain * MODEL_MATRIX * vec4(VERTEX.x, 0.0, VERTEX.z, 1.0)).xyz;
 	ivec2 at = ivec2(round((ground.xz / size + 0.5) * float(samples - 1)));
 	ground.y = texelFetch(height_map, clamp(at, ivec2(0), ivec2(samples - 1)), 0).r;
-	// The skirt has to be as deep as a coarse chunk can be wrong. At the rim of the terrain it has no
-	// neighbour to meet and would only show.
-	bool rim = any(greaterThan(abs(ground.xz), vec2(size * 0.4999)));
-	VERTEX.y = ground.y + VERTEX.y * skirt * (rim ? 0.1 : 1.0);
+	// The skirt has to be as deep as a coarse chunk can be wrong, and the same everywhere: at the rim of
+	// the terrain a shorter one would show the others behind it.
+	VERTEX.y = ground.y + VERTEX.y * skirt;
 }
 
 struct Look { vec3 albedo; float roughness; vec3 bend; float top; };
