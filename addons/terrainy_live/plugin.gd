@@ -1,13 +1,14 @@
 @tool
 extends EditorPlugin
 
-## The editor side: the Terrain menu in the 3D toolbar, the draw tools, the gizmos, and clicking on
-## the ground to select what made it.
+## The editor side: the Terrain menu in the 3D toolbar, the draw tools, the gizmos, and pointing at the
+## ground: a click selects what made it, a drag moves what is selected.
 
 const DrawTool = preload("res://addons/terrainy_live/editor/draw_tool.gd")
 const Placement = preload("res://addons/terrainy_live/editor/placement.gd")
 const Picking = preload("res://addons/terrainy_live/editor/picking.gd")
 const Gizmos = preload("res://addons/terrainy_live/editor/gizmos.gd")
+const Slide = preload("res://addons/terrainy_live/editor/slide.gd")
 const StyleGrid = preload("res://addons/terrainy_live/editor/style_grid.gd")
 
 ## In menu order. Alt + 1 adds the first one, and so on.
@@ -22,13 +23,28 @@ static var _effects := {
 ## Menu ids. Draw tools and effects count on from theirs.
 enum Item { CREATE, DRAW = 10, EFFECT = 100 }
 
+## Buttons of Godot's toolbars that matter here. In the first three a drag over the ground is free for
+## us, the next two change what its arrows take up, and the last ones belong to a selected path.
+const DRAG_MODES: Array[StringName] = [&"tool_transform", &"tool_move", &"tool_select"]
+const GIZMO_MODES: Array[StringName] = [&"local_coords", &"trackball"]
+const PATH_MODES: Array[StringName] = [&"CurveCurve", &"CurveTilt", &"CurveCreate", &"CurveDelete"]
+
 var _menu: MenuButton
 var _gizmos: Gizmos
 var _style_grid: StyleGrid
 var _tool: DrawTool
 var _camera: Camera3D
 var _outlined := []
+## What the labels on screen were drawn for.
+var _labelled := []
 var _watched: Terrain
+var _slide: Slide
+## Mode -> its buttons.
+var _toolbar := {}
+## The viewports' surfaces, for the mouse pointer.
+var _surfaces: Array[Control] = []
+## Camera and mouse position to look at in this frame.
+var _pointed := []
 var _press := Vector2.INF
 var _right_press := Vector2.INF
 var _saving_again := false
@@ -56,6 +72,11 @@ func _enter_tree() -> void:
 
 func _exit_tree() -> void:
 	stop_drawing()
+	_end_slide(false)
+	_unhover()
+	for surface in _surfaces:
+		if is_instance_valid(surface):
+			surface.mouse_exited.disconnect(_unhover)
 	EditorInterface.get_selection().selection_changed.disconnect(_on_selection_changed)
 	remove_node_3d_gizmo_plugin(_gizmos)
 	remove_inspector_plugin(_style_grid)
@@ -95,10 +116,19 @@ func _effect_parent() -> Node:
 
 func _on_selection_changed() -> void:
 	var now := Gizmos.places_of(EditorInterface.get_selection().get_selected_nodes())
+	if now.any(func(place: Node) -> bool: return place is Terrain):
+		# The borders of the others show as well.
+		for other in _terrains():
+			if not now.has(other):
+				now.append(other)
 	for place in _outlined + now:
 		if is_instance_valid(place):
 			place.update_gizmos()
 	_outlined = now
+	var label := now.any(func(place: Node) -> bool: return place is Terrain)
+	if label or is_processing():
+		update_overlays()
+	set_process(label)
 	var terrain := current_terrain()
 	if terrain == _watched:
 		return
@@ -116,6 +146,8 @@ func _on_settled() -> void:
 
 func _on_scene_changed(_root: Node) -> void:
 	stop_drawing()
+	_end_slide(false)
+	_unhover()
 	_on_selection_changed()
 
 # --- Menu -----------------------------------------------------------------------------------
@@ -151,7 +183,7 @@ func _on_menu(id: int) -> void:
 ## often selected in the scene tree as in the viewport. Shift + number draws, Alt + number adds an
 ## effect. Godot itself uses Alt with letters and the number pad only.
 func _shortcut_input(event: InputEvent) -> void:
-	if event is InputEventKey and _menu.is_visible_in_tree() and (_tool_key(event) or _draw_key(event) or _effect_key(event)):
+	if event is InputEventKey and _menu.is_visible_in_tree() and (_slide_key(event) or _tool_key(event) or _draw_key(event) or _effect_key(event)):
 		get_viewport().set_input_as_handled()
 		update_overlays()
 
@@ -162,6 +194,12 @@ static func _number(event: InputEventKey, modifier: int) -> Key:
 		return KEY_NONE
 	var key: Key = event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
 	return key if key >= KEY_0 and key <= KEY_9 else KEY_NONE
+
+func _slide_key(event: InputEventKey) -> bool:
+	if _slide == null or not event.pressed or event.keycode != KEY_ESCAPE:
+		return false
+	_end_slide(false)
+	return true
 
 func _tool_key(event: InputEventKey) -> bool:
 	if _tool == null or not is_instance_valid(_tool.terrain) or not event.pressed or event.echo:
@@ -252,6 +290,7 @@ func start_drawing(kind: DrawTool.Kind) -> void:
 	var terrain := current_terrain()
 	if terrain == null:
 		return
+	_unhover()
 	_tool = DrawTool.new(kind, terrain)
 	update_overlays()
 
@@ -273,12 +312,17 @@ func _forward_3d_gui_input(camera: Camera3D, event: InputEvent) -> int:
 		_tool = null
 	if event is InputEventKey:
 		# The viewport leaves the tool's keys alone; they arrive in _shortcut_input().
-		return AFTER_GUI_INPUT_STOP if _tool != null and event.keycode in [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_BACKSPACE] else AFTER_GUI_INPUT_PASS
+		var ours: bool = event.keycode in [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_BACKSPACE] if _tool != null else _slide != null and event.keycode == KEY_ESCAPE
+		return AFTER_GUI_INPUT_STOP if ours else AFTER_GUI_INPUT_PASS
 	if _tool != null:
 		_camera = camera
 		var used := _draw_input(camera, event)
 		update_overlays()
 		return AFTER_GUI_INPUT_STOP if used else AFTER_GUI_INPUT_PASS
+	if event is InputEventMouse and _slide_input(camera, event):
+		return AFTER_GUI_INPUT_STOP
+	if event is InputEventMouseMotion:
+		_point(camera, event)
 	_watch_click(camera, event)
 	return AFTER_GUI_INPUT_PASS
 
@@ -329,24 +373,222 @@ func _draw_input(camera: Camera3D, event: InputEvent) -> bool:
 			return true
 	return false
 
-func _forward_3d_force_draw_over_viewport(overlay: Control) -> void:
-	if _tool == null:
-		return
+## Text on a dark plate, line by line. [param bottom] is the middle of its lower edge.
+func _write(overlay: Control, text: String, bottom: Vector2) -> void:
 	var font := overlay.get_theme_default_font()
 	var size := overlay.get_theme_default_font_size()
-	var lines := _tool.hint().split("\n")
+	var lines := text.split("\n")
 	var width := 0.0
 	for line in lines:
 		width = maxf(width, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x)
 	var step := size * 1.4
-	var top := overlay.size.y - 20.0 - step * lines.size()
-	overlay.draw_rect(Rect2((overlay.size.x - width) * 0.5 - 10.0, top - 4.0, width + 20.0, step * lines.size() + 10.0), Color(0, 0, 0, 0.6))
+	var corner := bottom - Vector2(width * 0.5, step * lines.size())
+	overlay.draw_rect(Rect2(corner - Vector2(10.0, 4.0), Vector2(width + 20.0, step * lines.size() + 10.0)), Color(0, 0, 0, 0.6))
 	for i in lines.size():
-		overlay.draw_string(font, Vector2(0.0, top + step * i + size), lines[i], HORIZONTAL_ALIGNMENT_CENTER, overlay.size.x, size)
+		overlay.draw_string(font, corner + Vector2(0.0, step * i + size), lines[i], HORIZONTAL_ALIGNMENT_CENTER, width, size)
+
+## The selected terrains, each with its size and that of its cells.
+func _write_sizes(overlay: Control) -> void:
+	for i in 4:
+		var view := EditorInterface.get_editor_viewport_3d(i)
+		if view.get_parent().get_parent() != overlay.get_parent():
+			continue
+		for terrain in _outlined:
+			if is_instance_valid(terrain) and terrain is Terrain and terrain.is_visible_in_tree():
+				var at := _gizmos.label_place(terrain, view.get_camera_3d())
+				if at.is_finite():
+					_write(overlay, "%s m, cells of %s m" % [Terrain.short(terrain.size), Terrain.short(terrain.size / terrain.cells())], at - Vector2(0, 24))
+
+## Only while a terrain is selected: its label stays with it when the camera moves.
+func _process(_delta: float) -> void:
+	var now := []
+	for i in 4:
+		now.append(EditorInterface.get_editor_viewport_3d(i).get_camera_3d().global_transform)
+	for terrain in _outlined:
+		if is_instance_valid(terrain) and terrain is Terrain and terrain.is_inside_tree():
+			now.append_array([terrain.global_transform, terrain.size, terrain.cells()])
+	if now != _labelled:
+		_labelled = now
+		update_overlays()
+
+func _forward_3d_force_draw_over_viewport(overlay: Control) -> void:
+	if not _surfaces.has(overlay):
+		_surfaces.append(overlay)
+		overlay.mouse_exited.connect(_unhover)
+	if _tool == null:
+		_write_sizes(overlay)
+		return
+	_write(overlay, _tool.hint(), Vector2(overlay.size.x * 0.5, overlay.size.y - 20.0))
 	var corners := _tool.outline()
 	if is_instance_valid(_camera) and not Array(corners).any(_camera.is_position_behind):
 		for i in corners.size() - 1:
 			overlay.draw_line(_camera.unproject_position(corners[i]), _camera.unproject_position(corners[i + 1]), Color.WHITE, 2.0, true)
+
+# --- Pointing at the ground -----------------------------------------------------------------
+
+## Mice report far more often than there are frames, so look once per frame.
+func _point(camera: Camera3D, event: InputEventMouseMotion) -> void:
+	if event.button_mask != 0:
+		_unhover()
+		return
+	if _pointed.is_empty():
+		_look.call_deferred()
+	_pointed = [camera, event.position]
+
+func _look() -> void:
+	if _pointed.is_empty() or not is_instance_valid(_pointed[0]):
+		return
+	var camera: Camera3D = _pointed[0]
+	var at: Vector2 = _pointed[1]
+	_pointed = []
+	var icon := _icon_at(camera, at)
+	var ground := _ground_at(camera, at) if icon == null else {}
+	var found := icon if ground.is_empty() else Picking.what_made(ground["terrain"], ground["at"])
+	_gizmos.hovered = found if found is TerrainArea or found is TerrainPath else null
+	_show_pointer(Control.CURSOR_MOVE if not _places_at(camera, at, ground).is_empty() else Control.CURSOR_ARROW)
+
+func _unhover() -> void:
+	_pointed = []
+	_gizmos.hovered = null
+	_show_pointer(Control.CURSOR_ARROW)
+
+func _show_pointer(shape: Control.CursorShape) -> void:
+	for surface in _surfaces:
+		if is_instance_valid(surface) and surface.mouse_default_cursor_shape != shape:
+			surface.mouse_default_cursor_shape = shape
+
+## The ground under the mouse, as in [method Picking.ground_under]. Empty when something else is in
+## front of it.
+func _ground_at(camera: Camera3D, at: Vector2) -> Dictionary:
+	var from := camera.project_ray_origin(at)
+	var ground := Picking.ground_under(_terrains(), from, camera.project_ray_normal(at))
+	return {} if ground.is_empty() or Picking.is_covered(ground["terrain"].get_world_3d(), from, ground["at"]) else ground
+
+## The node whose icon is under the mouse: an area that is not selected, a light, a sound...
+func _icon_at(camera: Camera3D, at: Vector2) -> Node:
+	var root := EditorInterface.get_edited_scene_root()
+	if root == null:
+		return null
+	var selected := Gizmos.places_of(EditorInterface.get_selection().get_selected_nodes())
+	var reach := Gizmos.ICON * camera.get_viewport().get_visible_rect().size.y * 0.5 \
+		/ (tan(deg_to_rad(camera.fov * 0.5)) if camera.projection == Camera3D.PROJECTION_PERSPECTIVE else 1.0)
+	var best: Node
+	var nearest := INF
+	for node: Node3D in root.find_children("*", "Node3D", true, false):
+		if not (node is TerrainArea and not selected.has(node) or node is Light3D or node is Camera3D or node is AudioStreamPlayer3D
+				or node is GPUParticles3D or node is CPUParticles3D or node is Decal or node is ReflectionProbe or node is FogVolume):
+			continue
+		var p := node.global_position
+		if not node.is_visible_in_tree() or camera.is_position_behind(p):
+			continue
+		var off := (camera.unproject_position(p) - at).abs()
+		if maxf(off.x, off.y) <= reach and p.distance_to(camera.global_position) < nearest:
+			nearest = p.distance_to(camera.global_position)
+			best = node
+	return best
+
+# --- Dragging what is selected --------------------------------------------------------------
+
+## What a drag from here would move: the selection, when it is about places only and one of them is
+## under the mouse. Everywhere else a drag stays Godot's, which selects with a box.
+func _places_at(camera: Camera3D, at: Vector2, ground: Dictionary) -> Array:
+	if ground.is_empty() or _is_godots() or _handle_at(camera, at):
+		return []
+	var nodes := EditorInterface.get_selection().get_selected_nodes()
+	var places := Gizmos.places_of(nodes)
+	for node in nodes:
+		if not (node is TerrainEffect or places.has(node)):
+			return []
+	var out := Slide.movable(places)
+	return out if out.size() == places.size() and Slide.on_one_of(out, ground["at"]) else []
+
+## True when a press here is for a handle: one of ours, Godot's arrows, or a point of a route.
+func _handle_at(camera: Camera3D, at: Vector2) -> bool:
+	if _gizmos.handle_near(camera, at):
+		return true
+	var near := func(p: Vector3, reach: float) -> bool:
+		return not camera.is_position_behind(p) and camera.unproject_position(p).distance_to(at) < reach
+	var middle := Vector3.ZERO
+	var nodes := EditorInterface.get_selection().get_selected_nodes().filter(func(node: Node) -> bool: return node is Node3D)
+	for node: Node3D in nodes:
+		middle += node.global_position / nodes.size()
+		if node is TerrainPath and node.curve != null:
+			for i in node.curve.point_count:
+				var p: Vector3 = node.curve.get_point_position(i)
+				for offset: Vector3 in [Vector3.ZERO, node.curve.get_point_in(i), node.curve.get_point_out(i)]:
+					if near.call(node.to_global(p + offset), Gizmos.REACH):
+						return true
+	if nodes.is_empty() or _is_on(&"tool_select"):
+		return false
+	var unit: float = EditorInterface.get_editor_settings().get_setting("editors/3d/manipulator_gizmo_size") * EditorInterface.get_editor_scale() \
+		* minf(camera.get_viewport().get_visible_rect().size.y / 400.0, 1.0)
+	return Picking.on_arrows(camera, at, middle, nodes[0].global_basis if _is_on(&"local_coords") else Basis(), unit, _is_on(&"trackball"))
+
+## True while a drag in the viewport is for one of Godot's tools: Rotate, Scale, the ruler, or adding
+## a point to a route.
+func _is_godots() -> bool:
+	return PATH_MODES.any(_is_on) or not DRAG_MODES.any(_is_on)
+
+## Whether a button of Godot's 3D toolbars is pressed, see [constant DRAG_MODES] and the others.
+func _is_on(mode: StringName) -> bool:
+	if _toolbar.is_empty():
+		_find_toolbar()
+	return _toolbar.get(mode, []).any(func(button: Button) -> bool: return button.button_pressed and button.is_visible_in_tree())
+
+## The buttons have no names. Most have a shortcut that does, those for a path an icon.
+func _find_toolbar() -> void:
+	var settings := EditorInterface.get_editor_settings()
+	var theme := EditorInterface.get_editor_theme()
+	for button: Button in _menu.get_parent().get_parent().get_parent().find_children("*", "Button", true, false):
+		for mode in DRAG_MODES + GIZMO_MODES:
+			if button.shortcut != null and button.shortcut == settings.get_shortcut("spatial_editor/" + mode):
+				_toolbar.get_or_add(mode, []).append(button)
+		for mode in PATH_MODES:
+			if button.icon != null and button.icon == theme.get_icon(mode, &"EditorIcons"):
+				_toolbar.get_or_add(mode, []).append(button)
+
+## True when the event is part of a drag.
+func _slide_input(camera: Camera3D, event: InputEventMouse) -> bool:
+	var left: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT
+	if _slide == null:
+		if not left or not event.pressed or event.get_modifiers_mask() != 0 or event.button_mask & ~MOUSE_BUTTON_MASK_LEFT != 0 \
+				or _icon_at(camera, event.position) != null:
+			return false
+		var ground := _ground_at(camera, event.position)
+		var places := _places_at(camera, event.position, ground)
+		if places.is_empty():
+			return false
+		_slide = Slide.new(places, ground["terrain"], ground["at"], event.position)
+		return true
+	if left or event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT == 0:
+		_end_slide(true)
+	elif event is InputEventMouseMotion:
+		_slide.to(event.position, camera.project_ray_origin(event.position), camera.project_ray_normal(event.position))
+		_gizmos.hovered = null
+	return left or event is InputEventMouseMotion
+
+## Keep what was moved, as one undo step, or put it back. A press that never became a drag was a click.
+func _end_slide(keep: bool) -> void:
+	if _slide == null:
+		return
+	var slide := _slide
+	_slide = null
+	if not keep:
+		slide.cancel()
+		return
+	if not slide.moving:
+		if is_instance_valid(slide.terrain):
+			select(Picking.what_made(slide.terrain, slide.grab))
+		return
+	var moves := slide.moves()
+	if moves.is_empty():
+		return
+	var undo := get_undo_redo()
+	undo.create_action("Terrain: move %s" % (moves[0][0].name if moves.size() == 1 else "%d places" % moves.size()), UndoRedo.MERGE_DISABLE, moves[0][0])
+	for move: Array in moves:
+		undo.add_do_property(move[0], &"position", move[2])
+		undo.add_undo_property(move[0], &"position", move[1])
+	undo.commit_action()
 
 # --- Clicking on the ground -----------------------------------------------------------------
 

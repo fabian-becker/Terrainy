@@ -5,6 +5,7 @@ extends "res://addons/terrainy_live/tests/case.gd"
 const DrawTool = preload("res://addons/terrainy_live/editor/draw_tool.gd")
 const Placement = preload("res://addons/terrainy_live/editor/placement.gd")
 const Picking = preload("res://addons/terrainy_live/editor/picking.gd")
+const Slide = preload("res://addons/terrainy_live/editor/slide.gd")
 
 func _camera() -> Camera3D:
 	var out := Camera3D.new()
@@ -304,6 +305,69 @@ func test_a_click_selects_what_shapes_the_ground_most() -> void:
 	t.check("nothing there: the terrain", Picking.what_made(g, Vector3(-125, 0, 125)) == g)
 	hill.visible = false
 	t.check("not what is hidden", Picking.what_made(g, Vector3(40, 0, 0)) != hill)
+
+func test_what_stands_in_front_of_the_ground() -> void:
+	var g := terrain()
+	await settle(g)
+	var from := Vector3(0, 50, 0)
+	var hit := Picking.ground_under([g], from, Vector3.DOWN)
+	t.check("the ground below", hit.get("terrain") == g and hit["at"].is_equal_approx(Vector3.ZERO), hit)
+	t.check("none beside it", Picking.ground_under([g], Vector3(500, 50, 0), Vector3.DOWN).is_empty())
+	t.check("nothing in front", not Picking.is_covered(g.get_world_3d(), from, hit["at"]))
+	var box := MeshInstance3D.new()
+	box.mesh = BoxMesh.new()
+	box.position = Vector3(0, 10, 0)
+	t.root.add_child(box)
+	await t.process_frame
+	t.check("a box is", Picking.is_covered(g.get_world_3d(), from, hit["at"]))
+	t.check("but not for the ground beside it", not Picking.is_covered(g.get_world_3d(), from, Vector3(20, 0, 0)))
+	box.visible = false
+	t.check("nor when it is hidden", not Picking.is_covered(g.get_world_3d(), from, hit["at"]))
+	box.free()
+	g.free()
+
+func test_sliding_places_over_the_ground() -> void:
+	var g := terrain()
+	var hill := area(g, Vector3(10, 3, 0), Vector2(20, 20), 0.3, TerrainArea.Shape.ELLIPSE)
+	hill.rotation.y = 1.0
+	effect(hill, TerrainRaise, {"height": 10.0})
+	var inner := area(hill, Vector3(2, 0, 0), Vector2(4, 4))
+	var road := path(g, [Vector3(-50, 0, 30), Vector3(50, 0, 30)], 8.0)
+	await settle(g)
+	t.check("on the hill", Slide.on_one_of([hill], Vector3(15, 7, 3)) and not Slide.on_one_of([hill], Vector3(21, 0, 0)))
+	t.check("on the road", Slide.on_one_of([hill, road], Vector3(0, 0, 33)) and not Slide.on_one_of([hill, road], Vector3(0, 0, 35)))
+	t.check("the inner area goes with the hill", Slide.movable([hill, inner, road]) == [hill, road])
+	t.check("the terrain stays", Slide.movable([g]).is_empty())
+	hill.set_meta(&"_edit_lock_", true)
+	t.check("what is locked too", Slide.movable([hill]).is_empty())
+	hill.visible = false
+	t.check("a hidden hill cannot be grabbed", not Slide.on_one_of([hill], Vector3(10, 0, 0)))
+	hill.visible = true
+	var camera := _camera()
+	var grab := Vector3(12, 8, 0)
+	var at := camera.unproject_position(grab)
+	var slide := Slide.new([hill, road], g, grab, at)
+	var to := func(p: Vector3) -> void:
+		var q := camera.unproject_position(p)
+		slide.to(q, camera.project_ray_origin(q), camera.project_ray_normal(q))
+	slide.to(at + Vector2(3, 0), camera.project_ray_origin(at + Vector2(3, 0)), camera.project_ray_normal(at + Vector2(3, 0)))
+	t.check("a shaky click is no drag", not slide.moving and slide.moves().is_empty())
+	to.call(Vector3(2, 8, 12))
+	t.near("x follows the mouse", hill.position.x, 0.0, 0.01)
+	t.near("z too", hill.position.z, 12.0, 0.01)
+	t.near("the height stays", hill.position.y, 3.0, 0.0001)
+	t.near("the road moves as far", road.position.x, -10.0, 0.01)
+	to.call(Vector3(-8, 8, 12))
+	t.near("always from where it began", hill.position.x, -10.0, 0.01)
+	t.check("two moves to undo", slide.moves().size() == 2 and slide.moves()[0][1] == Vector3(10, 3, 0), slide.moves())
+	slide.to(Vector2(5, -5000), Vector3(0, 90, 90), Vector3(0, -0.0001, -1).normalized())
+	t.near("the horizon does not throw it away", hill.position.x, -10.0, 0.01)
+	await settle(g)
+	t.check("the ground went along", h(g, -10, 12) > 9.0 and h(g, 10, 0) < 0.1, [h(g, -10, 12), h(g, 10, 0)])
+	slide.cancel()
+	t.check("cancel puts both back", hill.position == Vector3(10, 3, 0) and road.position == Vector3.ZERO, [hill.position, road.position])
+	camera.free()
+	g.free()
 
 func test_every_style_has_its_picture() -> void:
 	var sheet: Texture2D = load("res://addons/terrainy_live/icons/styles.webp")

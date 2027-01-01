@@ -45,8 +45,9 @@ selected area, path or terrain.
 | **Alt+1** to **Alt+5** | Adds a Raise, Level, Roughen, Smooth or Surface to the selected area, path or terrain. With an effect selected, it goes next to it. |
 | **Esc** | Drops the shape in progress, then leaves the tool. |
 | Style of a Roughen | Pick it by its picture in the Inspector. |
-| Click on the ground | Selects the area or path that shapes it most there. |
-| Handles | Size and height of an area (Shift keeps the proportions), width of a path. |
+| Click on the ground | Selects the area or path that shapes it most there. Its outline shows before you click. |
+| Drag on what is selected | Slides it across the ground; Esc puts it back. Anywhere else a drag is Godot's box selection. The arrows and rings in the middle stay Godot's: press **V** (Select) to hide them. |
+| Handles | Size of an area (Shift keeps the proportions), width of a path, size of a terrain. On the inner line: softness. Standing up: height of its Raise, offset of its Level. |
 
 Bend a path with Godot's own path tools: a `TerrainPath` is a `Path3D`.
 
