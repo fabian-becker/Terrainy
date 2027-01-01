@@ -30,6 +30,13 @@ func test_materials_are_shared() -> void:
 	await settle(g)
 	t.check("20 surfaces, one slot", g._stack.materials.size() == 1, g._stack.materials.size())
 
+func test_a_warning_when_the_cells_get_larger_than_asked_for() -> void:
+	for row: Array in [[4096.0, 1.0, false], [8192.0, 2.0, false], [300.0, 0.7, false], [4096.0, 0.1, true], [8192.0, 1.0, true], [4097.0, 1.0, true]]:
+		var g := terrain(row[0], row[1])
+		var warned := Array(g._get_configuration_warnings()).any(func(w): return w.contains("Cell Size"))
+		t.check("%s m with cells of %s m" % [row[0], row[1]], warned == row[2], g._get_configuration_warnings())
+		g.free()
+
 func test_forty_materials() -> void:
 	var g := terrain()
 	effect(g, TerrainSurface, {"material": TerrainMaterial.new()})

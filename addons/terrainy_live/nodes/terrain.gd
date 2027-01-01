@@ -28,18 +28,21 @@ const MAX_CELLS := 4096
 ## Milliseconds without an edit before the CPU's copy and collision follow.
 const SETTLE_MSEC := 120
 
-## Metres along one side.
+## Metres along one side. You can type more than the slider offers. What is limited is the number of
+## cells, 4096 along a side: 4096 m with a [member cell_size] of 1 m, 8192 m with 2 m.
 @export_range(16.0, 4096.0, 1.0, "or_greater", "suffix:m") var size := 256.0:
 	set(value):
 		size = maxf(value, 1.0)
 		request_update()
+		update_configuration_warnings()
 
 ## Metres between two height samples. Smaller is finer and costs more. Rounded so that the terrain
-## is a whole number of 64-cell chunks, 4096 cells at most.
+## is a whole number of 64-cell chunks. With more than 4096 cells along a side they get larger than this.
 @export_range(0.1, 8.0, 0.05, "or_greater", "suffix:m") var cell_size := 1.0:
 	set(value):
 		cell_size = maxf(value, 0.01)
 		request_update()
+		update_configuration_warnings()
 
 ## Another number, another terrain from the same nodes.
 @export var noise_seed := 0:
@@ -370,6 +373,11 @@ func _write_data(path: String) -> Error:
 	return OK
 
 func _get_configuration_warnings() -> PackedStringArray:
+	var out := PackedStringArray()
 	if not StackGPU.available():
-		return PackedStringArray(["This renderer cannot compute a terrain. Edit it with Forward+ or Mobile; the saved ground is shown."])
-	return PackedStringArray()
+		out.append("This renderer cannot compute a terrain. Edit it with Forward+ or Mobile; the saved ground is shown.")
+	var real := size / cells()
+	if real > cell_size * 1.0001:
+		out.append("%s m is too large for a Cell Size of %s m: a terrain has at most %d cells along a side. They are %s m now. Set Cell Size to at least that, or make the terrain smaller." \
+			% [String.num(size, 2), String.num(cell_size, 2), MAX_CELLS, String.num(real, 2)])
+	return out
