@@ -72,6 +72,133 @@ func test_drawing_a_road() -> void:
 	t.check("a bed and a surface", road.get_child(0) is TerrainLevel and road.get_child(1) is TerrainSurface)
 	road.free()
 
+func test_a_hill_can_dig() -> void:
+	var g := terrain()
+	flat(g, 20.0)
+	await settle(g)
+	var camera := _camera()
+	var tool := DrawTool.new(DrawTool.Kind.HILL, g)
+	_aim(tool, camera, Vector3(0, 20, 0))
+	tool.add_point()
+	_aim(tool, camera, Vector3(20, 20, 0))
+	var turns := 0
+	while tool.rise > 0.0 and turns < 50:
+		tool.adjust(-1)
+		turns += 1
+		t.check("never flat", absf(tool.rise) >= 0.02, tool.rise)
+	t.check("the wheel goes below zero", turns < 15, turns)
+	for i in 6:
+		tool.adjust(-1)
+	tool.refresh()
+	await settle(g)
+	t.check("a hollow", h(g, 0, 0) < 17.0 and h(g, 0, 0) > 5.0, h(g, 0, 0))
+	t.check("with gentle relief", tool.node.get_node("Roughen").amount > 0.0)
+	var hollow := tool.take()
+	t.check("and it says so", hollow.name == "Hollow", hollow.name)
+	hollow.free()
+	tool = DrawTool.new(DrawTool.Kind.MOUNTAIN, g)
+	for i in 80:
+		tool.adjust(-1)
+	t.check("a mountain stays one", tool.rise > 0.0, tool.rise)
+
+func test_drawing_a_mountain() -> void:
+	var g := terrain()
+	await settle(g)
+	var camera := _camera()
+	var tool := DrawTool.new(DrawTool.Kind.MOUNTAIN, g)
+	_aim(tool, camera, Vector3.ZERO)
+	tool.add_point()
+	_aim(tool, camera, Vector3(40, 0, 0))
+	tool.refresh()
+	await settle(g)
+	t.near("about as high as it says", h(g, 0, 0), tool.height(), tool.height() * 0.35)
+	t.check("steeper than a hill", tool.height() > 25.0, tool.height())
+	var mountain := tool.take()
+	t.check("a peak with ridges", mountain.get_node("Raise").form == TerrainRaise.Form.PEAK and mountain.get_node("Roughen").style == TerrainRoughen.Style.RIDGED)
+	mountain.free()
+
+func test_drawing_a_pad() -> void:
+	var g := terrain()
+	g.rotation.y = 0.4
+	var slope := area(g, Vector3(-64, 0, 0), Vector2(256, 1000))
+	effect(slope, TerrainRaise, {"height": 30.0, "form": TerrainRaise.Form.CONE})
+	await settle(g)
+	var camera := _camera()
+	var tool := DrawTool.new(DrawTool.Kind.PAD, g)
+	var a := g.to_global(Vector3(-10, 0, -8))
+	a.y = g.height_at(a)
+	_aim(tool, camera, a)
+	tool.add_point()
+	t.check("a click alone is no pad", not tool.can_finish() and tool.outline().is_empty())
+	var b := g.to_global(Vector3(14, 0, 10))
+	b.y = a.y
+	_aim(tool, camera, b)
+	tool.refresh()
+	t.near("as long as the drag", tool.node.size.x, 24.0, 0.3)
+	t.near("as wide", tool.node.size.y, 18.0, 0.3)
+	t.check("it can be seen on flat ground", tool.outline().size() == 5)
+	await settle(g)
+	t.near("flat", h(g, -4, -4), h(g, 8, 6), 0.02)
+	t.near("at the height of the ground in its middle", h(g, 2, 1), 30.0 * (1.0 - 66.0 / 128.0), 0.15)
+	t.near("nothing changes outside", h(g, 20, 1), 30.0 * (1.0 - 84.0 / 128.0), 0.05)
+	var was := h(g, 2, 1)
+	tool.adjust(4)
+	tool.refresh()
+	await settle(g)
+	t.near("the wheel raises it", h(g, 2, 1), was + 1.0, 0.02)
+	tool.take().free()
+
+func test_drawing_a_river() -> void:
+	var g := terrain()
+	var slope := area(g, Vector3(-64, 0, 0), Vector2(256, 1000))
+	effect(slope, TerrainRaise, {"height": 20.0, "form": TerrainRaise.Form.CONE})
+	var hump := area(g, Vector3.ZERO, Vector2(40, 40), 0.0, TerrainArea.Shape.ELLIPSE)
+	effect(hump, TerrainRaise, {"height": 12.0})
+	await settle(g)
+	var camera := _camera()
+	var tool := DrawTool.new(DrawTool.Kind.RIVER, g)
+	for x in [-45, 0, 45]:
+		var p := Vector3(x, 0, 0)
+		p.y = g.height_at(p)
+		_aim(tool, camera, p)
+		tool.add_point()
+		tool.refresh()
+		await settle(g)
+	t.near("the river does not move the aim", tool.points[2].x, 45.0, 0.3)
+	tool.refresh(false)
+	await settle(g)
+	var climbs := 0.0
+	for x in range(-44, 44):
+		climbs = maxf(climbs, h(g, x + 1, 0) - h(g, x, 0))
+	t.check("down all the way", climbs < 0.01, climbs)
+	t.near("below the ground", h(g, -40, 0), 20.0 * (1.0 - 24.0 / 128.0) - 2.4, 0.5)
+	var before := tool.height()
+	tool.adjust(4, true)
+	t.check("Ctrl too: deeper, not wider", tool.height() < before * 1.3 and is_equal_approx(tool.width, 12.0), [tool.height(), tool.width])
+	var river := tool.take()
+	t.check("a falling bed and a surface", river.get_node("Level").downhill and river.get_node("Surface").material != null)
+	river.free()
+
+func test_drawing_a_ridge() -> void:
+	var g := terrain()
+	await settle(g)
+	var camera := _camera()
+	var tool := DrawTool.new(DrawTool.Kind.RIDGE, g)
+	_aim(tool, camera, Vector3(-35, 0, 0))
+	tool.add_point()
+	for i in 4:
+		# The ridge grows towards the camera. Were it in the way, the aim would creep.
+		_aim(tool, camera, Vector3(35, 0, 0))
+		tool.refresh()
+		await settle(g)
+	t.near("it does not move the aim", tool.cursor.distance_to(Vector3(35, 0, 0)), 0.0, 0.3)
+	t.near("high along the middle", h(g, 0, 0), tool.height(), tool.height() * 0.4)
+	t.near("nothing beside it", h(g, 0, 45), 0.0)
+	tool.add_point()
+	var ridge := tool.take()
+	t.check("a path that raises", ridge is TerrainPath and ridge.get_child(0) is TerrainRaise)
+	ridge.free()
+
 func test_cancel_leaves_nothing() -> void:
 	var g := terrain()
 	flat(g, 1.0)
@@ -106,15 +233,30 @@ func test_general_before_particular() -> void:
 	t.check("a smooth too", place.call(TerrainSmooth.new()) == 2)
 	t.check("a road goes last", place.call(TerrainPath.new()) == 3)
 	t.check("a node already there does not count itself", Placement.index_for(a, g) == 1)
+	var with := func(where: Node, type: GDScript, values := {}) -> Node:
+		effect(where, type, values)
+		return where
+	t.check("a pad goes before the first road", place.call(with.call(TerrainArea.new(), TerrainLevel)) == 2)
+	t.check("a ridge too: it is a landform", place.call(with.call(TerrainPath.new(), TerrainRaise, {"height": 9.0})) == 2)
+	t.check("a dug path is a route", place.call(with.call(TerrainPath.new(), TerrainRaise, {"height": -9.0})) == 3)
 	road.free()
 	t.check("no road: a hill goes last", place.call(TerrainArea.new()) == 3)
+	effect(area(g, Vector3.ZERO, Vector2(10, 10)), TerrainLevel)
+	t.check("a later hill goes below the pad", place.call(TerrainArea.new()) == 3)
+	t.check("a road goes over it", place.call(TerrainPath.new()) == 4)
 
-func test_roads_share_their_material() -> void:
+func test_roads_share_their_material_and_so_do_rivers() -> void:
 	var g := terrain()
 	t.root.add_child(g)
-	var first := Placement.road_material(g)
-	effect(path(g, [Vector3.ZERO, Vector3(20, 0, 0)], 4.0), TerrainSurface, {"material": first})
-	t.check("the second road looks like the first", Placement.road_material(g) == first)
+	var made := {}
+	for river: bool in [true, false]:
+		made[river] = Placement.path_material(g, river)
+		var p := path(g, [Vector3.ZERO, Vector3(20, 0, 0)], 4.0)
+		effect(p, TerrainLevel, {"downhill": river})
+		effect(p, TerrainSurface, {"material": made[river]})
+	t.check("a road does not look like a river", made[true] != made[false])
+	t.check("the second road looks like the first", Placement.path_material(g, false) == made[false])
+	t.check("the second river too", Placement.path_material(g, true) == made[true])
 
 func test_a_click_selects_what_is_in_front() -> void:
 	var g := terrain()

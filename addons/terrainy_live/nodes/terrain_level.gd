@@ -21,6 +21,13 @@ enum Only { CUT_AND_FILL, CUT, FILL }
 		even_out = maxf(value, 0.0)
 		changed()
 
+## Along a path: only ever down, towards the lower end of the route, as water needs it. What stands in
+## the way is cut through.
+@export var downhill := false:
+	set(value):
+		downhill = value
+		changed()
+
 ## Metres above that height, or below it.
 @export_range(-50.0, 50.0, 0.05, "or_less", "or_greater", "suffix:m") var offset := 0.0:
 	set(value):
@@ -44,6 +51,6 @@ func _enter_tree() -> void:
 
 func _validate_property(property: Dictionary) -> void:
 	var where := get_parent()
-	if property["name"] == "even_out" and not (where is TerrainPath and follow_ground) \
+	if property["name"] in ["even_out", "downhill"] and not (where is TerrainPath and follow_ground) \
 			or property["name"] == "follow_ground" and where is Terrain:
 		property["usage"] = PROPERTY_USAGE_STORAGE

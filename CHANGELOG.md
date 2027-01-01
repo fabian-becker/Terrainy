@@ -17,7 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Roads follow the ground**: move the hill under a road and the road goes with it.
 - **Relief goes up as much as down** in every style, so Roughen nodes can be stacked and the ground as a whole
   stays where it is (asked for in #15).
-- Draw tools for Hill (Shift+1) and Road (Shift+4). Juniper Pass is rebuilt with it and is the project's main scene.
+- Draw tools for Hill, Mountain, Pad, Road, River and Ridge (Shift+1 to Shift+6). A Hill can dig, and a river bed
+  only ever goes down. Juniper Pass is rebuilt with it and is the project's main scene.
 - Not there yet: painting, holes, scatter, the other draw tools and baking. `addons/terrainy` is unchanged and still
   has them. Its scenes do not open in Terrainy Live.
 

@@ -142,6 +142,10 @@ func raycast(from: Vector3, direction: Vector3) -> Vector3:
 	var hit := _heights.raycast(inv * from, inv.basis * direction)
 	return to_global(hit) if hit.is_finite() else hit
 
+## The ground as it is now. It is replaced on every change, so what you keep stays as it was.
+func ground() -> Heights:
+	return _heights
+
 ## True while the ground on screen is ahead of [method height_at] and collision.
 func is_busy() -> bool:
 	return _dirty or _settled_run != _run or _body_busy

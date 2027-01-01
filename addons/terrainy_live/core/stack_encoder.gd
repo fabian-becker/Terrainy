@@ -11,7 +11,7 @@ extends RefCounted
 
 const EncodedStack = preload("res://addons/terrainy_live/core/encoded_stack.gd")
 
-enum Stage { CLEAR, HEIGHT, BLUR_X, BLUR_Z, GROUND, EVEN, SURFACE, OUTPUT, CHUNKS }
+enum Stage { CLEAR, HEIGHT, BLUR_X, BLUR_Z, GROUND, EVEN, SURFACE, OUTPUT, CHUNKS, FALL }
 
 const CHUNK := 64
 const LUT_SIZE := 256
@@ -175,6 +175,8 @@ func _level(effect: TerrainLevel, place: Place) -> void:
 		if effect.follow_ground:
 			source = 2
 			_step(Stage.GROUND, Rect2i(0, 0, 1, 1), 0, 0, 0, 0, place.first_point, place.point_count)
+			if effect.downhill:
+				_step(Stage.FALL, Rect2i(0, 0, 1, 1), 0, 0, 0, 0, place.first_point, place.point_count)
 			_step(Stage.EVEN, Rect2i(0, 0, 1, 1), 0, 0, 0, roundi(effect.even_out * 0.5 / place.spacing), place.first_point, place.point_count)
 	_height(_put_op([place.id, 1, effect.only, source], [target, effect.strength]), place)
 

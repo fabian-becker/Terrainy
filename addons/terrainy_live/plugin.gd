@@ -17,11 +17,13 @@ static var _effects := {
 	"Surface": TerrainSurface,
 }
 
-enum Item { CREATE, HILL, ROAD, EFFECT }
+## Menu ids. Draw tools and effects count on from theirs.
+enum Item { CREATE, DRAW = 10, EFFECT = 100 }
 
 var _menu: MenuButton
 var _gizmos: Gizmos
 var _tool: DrawTool
+var _camera: Camera3D
 var _outlined := []
 var _watched: Terrain
 var _press := Vector2.INF
@@ -118,12 +120,12 @@ func _fill_menu() -> void:
 	popup.add_icon_item(preload("res://addons/terrainy_live/icons/terrain.svg"), "Create Terrain", Item.CREATE)
 	var missing := current_terrain() == null
 	popup.add_separator("Draw")
-	popup.add_icon_item(preload("res://addons/terrainy_live/icons/area.svg"), "Hill", Item.HILL)
-	popup.set_item_accelerator(-1, KEY_MASK_SHIFT | KEY_1)
-	popup.set_item_disabled(-1, missing)
-	popup.add_icon_item(preload("res://addons/terrainy_live/icons/path.svg"), "Road", Item.ROAD)
-	popup.set_item_accelerator(-1, KEY_MASK_SHIFT | KEY_4)
-	popup.set_item_disabled(-1, missing)
+	for kind: DrawTool.Kind in DrawTool.TOOLS:
+		var row: Dictionary = DrawTool.TOOLS[kind]
+		var route: bool = row["gesture"] == DrawTool.Gesture.ROUTE
+		popup.add_icon_item(load("res://addons/terrainy_live/icons/%s.svg" % ("path" if route else "area")), row["name"], Item.DRAW + kind)
+		popup.set_item_accelerator(-1, KEY_MASK_SHIFT | row["key"])
+		popup.set_item_disabled(-1, missing)
 	var parent := _effect_parent()
 	popup.add_separator("Add to %s" % parent.name if parent != null else "Add to an area, a path or the terrain")
 	for i in _effects.size():
@@ -131,15 +133,12 @@ func _fill_menu() -> void:
 		popup.set_item_disabled(-1, parent == null)
 
 func _on_menu(id: int) -> void:
-	match id:
-		Item.CREATE:
-			create_terrain()
-		Item.HILL:
-			start_drawing(DrawTool.Kind.HILL)
-		Item.ROAD:
-			start_drawing(DrawTool.Kind.ROAD)
-		_:
-			add_effect(_effects.keys()[id - Item.EFFECT])
+	if id >= Item.EFFECT:
+		add_effect(_effects.keys()[id - Item.EFFECT])
+	elif id >= Item.DRAW:
+		start_drawing((id - Item.DRAW) as DrawTool.Kind)
+	else:
+		create_terrain()
 
 func create_terrain() -> void:
 	var root := EditorInterface.get_edited_scene_root()
@@ -206,16 +205,17 @@ func _forward_3d_gui_input(camera: Camera3D, event: InputEvent) -> int:
 	if event is InputEventKey and event.pressed and not event.echo and event.shift_pressed and not event.ctrl_pressed and not event.alt_pressed:
 		# The physical key: on many layouts Shift + 1 is not a digit.
 		var key: Key = event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
-		if DrawTool.HOTKEYS.has(key) and current_terrain() != null:
-			var kind: DrawTool.Kind = DrawTool.HOTKEYS[key]
-			if _tool != null and _tool.kind == kind:
-				stop_drawing()
-			else:
-				start_drawing(kind)
-			return AFTER_GUI_INPUT_STOP
+		for kind: DrawTool.Kind in DrawTool.TOOLS:
+			if DrawTool.TOOLS[kind]["key"] == key and current_terrain() != null:
+				if _tool != null and _tool.kind == kind:
+					stop_drawing()
+				else:
+					start_drawing(kind)
+				return AFTER_GUI_INPUT_STOP
 	if _tool != null and not is_instance_valid(_tool.terrain):
 		_tool = null
 	if _tool != null:
+		_camera = camera
 		var used := _draw_input(camera, event)
 		update_overlays()
 		return AFTER_GUI_INPUT_STOP if used else AFTER_GUI_INPUT_PASS
@@ -255,7 +255,7 @@ func _draw_input(camera: Camera3D, event: InputEvent) -> bool:
 			if not event.shift_pressed:
 				return false
 			if event.pressed:
-				_tool.adjust(1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
+				_tool.adjust(1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1, event.ctrl_pressed)
 				_tool.refresh()
 			return true
 		MOUSE_BUTTON_RIGHT:
@@ -294,11 +294,19 @@ func _forward_3d_force_draw_over_viewport(overlay: Control) -> void:
 		return
 	var font := overlay.get_theme_default_font()
 	var size := overlay.get_theme_default_font_size()
-	var text := _tool.hint()
-	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-	var at := Vector2((overlay.size.x - width) * 0.5, overlay.size.y - 24.0)
-	overlay.draw_rect(Rect2(at - Vector2(10, size + 4), Vector2(width + 20, size + 14)), Color(0, 0, 0, 0.6))
-	overlay.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size)
+	var lines := _tool.hint().split("\n")
+	var width := 0.0
+	for line in lines:
+		width = maxf(width, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x)
+	var step := size * 1.4
+	var top := overlay.size.y - 20.0 - step * lines.size()
+	overlay.draw_rect(Rect2((overlay.size.x - width) * 0.5 - 10.0, top - 4.0, width + 20.0, step * lines.size() + 10.0), Color(0, 0, 0, 0.6))
+	for i in lines.size():
+		overlay.draw_string(font, Vector2(0.0, top + step * i + size), lines[i], HORIZONTAL_ALIGNMENT_CENTER, overlay.size.x, size)
+	var corners := _tool.outline()
+	if is_instance_valid(_camera) and not Array(corners).any(_camera.is_position_behind):
+		for i in corners.size() - 1:
+			overlay.draw_line(_camera.unproject_position(corners[i]), _camera.unproject_position(corners[i + 1]), Color.WHITE, 2.0, true)
 
 # --- Clicking on the ground -----------------------------------------------------------------
 

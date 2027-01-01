@@ -3,37 +3,55 @@ extends RefCounted
 
 ## Where new nodes go in the tree, and what they start with.
 
+## What a node is to the ones around it, from general to particular.
+enum Rank { EVERYWHERE, LANDFORM, PAD, ROUTE }
+
 ## The order inside a terrain goes from general to particular: what covers everything, then the
-## landforms, then the paths that cut through them. [param node] may already be in the terrain.
+## landforms, then the pads on them, then the routes that cut through. [param node] may already be in
+## the terrain.
 static func index_for(node: Node, terrain: Terrain) -> int:
+	var rank := rank_of(node)
 	var at := 0
 	for child in terrain.get_children():
 		if child == node:
 			continue
-		if node is TerrainArea or node is TerrainSmooth:
-			if _has(child, func(n): return n is TerrainPath):
-				return at
-		elif node is TerrainEffect:
-			if not child is TerrainEffect:
-				return at
+		if not child is TerrainEffect if rank == Rank.EVERYWHERE else rank_of(child) > rank:
+			return at
 		at += 1
 	return at
 
-static func _has(node: Node, test: Callable) -> bool:
-	if test.call(node):
-		return true
-	return node.get_children().any(func(child): return _has(child, test))
+## The first effect decides: an area that levels first is a pad, a path that raises is a landform.
+## Anything else is as particular as the most particular thing in it.
+static func rank_of(node: Node) -> Rank:
+	var rank := Rank.EVERYWHERE
+	var effects := node.get_children().filter(func(n): return n is TerrainEffect)
+	var first: TerrainEffect = effects[0] if not effects.is_empty() else null
+	if node is TerrainPath:
+		rank = Rank.LANDFORM if first is TerrainRaise and first.height > 0.0 else Rank.ROUTE
+	elif node is TerrainArea:
+		rank = Rank.PAD if first is TerrainLevel else Rank.LANDFORM
+	elif node is TerrainSmooth:
+		rank = Rank.LANDFORM
+	for child in node.get_children():
+		if not child is TerrainEffect:
+			rank = maxi(rank, rank_of(child)) as Rank
+	return rank
 
-## The material of the last road, so that all roads look the same until told otherwise.
-static func road_material(terrain: Terrain) -> TerrainMaterial:
+## The material of the last road, or river bed, so that they all look the same until told otherwise.
+static func path_material(terrain: Terrain, river: bool) -> TerrainMaterial:
 	for path in terrain.find_children("*", "Path3D", true, false):
-		if path is TerrainPath:
-			for effect in path.get_children():
-				if effect is TerrainSurface and effect.material != null:
-					return effect.material
+		if not path is TerrainPath:
+			continue
+		var effects: Array = path.get_children()
+		if not effects.any(func(n): return n is TerrainLevel and n.downhill == river):
+			continue
+		for effect in effects:
+			if effect is TerrainSurface and effect.material != null:
+				return effect.material
 	var made := TerrainMaterial.new()
-	made.resource_name = "Road"
-	made.tint = Color(0.45, 0.36, 0.26)
+	made.resource_name = "River bed" if river else "Road"
+	made.tint = Color(0.3, 0.29, 0.25) if river else Color(0.45, 0.36, 0.26)
+	made.roughness = 0.6 if river else 0.9
 	return made
 
 ## A new effect with values that suit the size of [param parent].

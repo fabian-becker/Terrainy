@@ -60,6 +60,7 @@ const int STAGE_EVEN = 5;
 const int STAGE_SURFACE = 6;
 const int STAGE_OUTPUT = 7;
 const int STAGE_CHUNKS = 8;
+const int STAGE_FALL = 9;
 
 const int OP_RAISE = 0;
 const int OP_LEVEL = 1;
@@ -213,7 +214,7 @@ void paint_surface(ivec2 g, vec2 p) {
 
 void main() {
 	ivec2 q = ivec2(gl_GlobalInvocationID.xy);
-	if (pc.stage == STAGE_GROUND || pc.stage == STAGE_EVEN) {
+	if (pc.stage == STAGE_GROUND || pc.stage == STAGE_FALL || pc.stage == STAGE_EVEN) {
 		int i = int(gl_WorkGroupID.x * 64u + gl_LocalInvocationIndex);
 		if (i >= pc.count) return;
 		if (pc.stage == STAGE_GROUND) {
@@ -222,6 +223,15 @@ void main() {
 			vec2 f = at_grid - vec2(c);
 			ground[pc.first + i] = mix(mix(height(c), height(c + ivec2(1, 0)), f.x),
 				mix(height(c + ivec2(0, 1)), height(c + ivec2(1, 1)), f.x), f.y);
+			return;
+		}
+		if (pc.stage == STAGE_FALL) {
+			// Water: no point is higher than any before it, seen from the higher end. In place is safe:
+			// a point that is already done holds the lowest so far, which changes nothing for the rest.
+			bool forward = ground[pc.first] >= ground[pc.first + pc.count - 1];
+			float low = ground[pc.first + i];
+			for (int k = forward ? 0 : i + 1; k < (forward ? i : pc.count); k++) low = min(low, ground[pc.first + k]);
+			ground[pc.first + i] = low;
 			return;
 		}
 		// A window that shrinks towards both ends, so a route still starts and ends on the ground.

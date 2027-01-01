@@ -36,13 +36,21 @@ selected area, path or terrain.
 
 | | |
 |---|---|
-| **Shift+1** Hill | Drag from the middle outward. Shift+wheel changes the height. |
+| **Shift+1** Hill | Drag from the middle outward. Shift+wheel changes the height; below zero it digs a hollow. |
+| **Shift+2** Mountain | The same, with a peak and ridges. |
+| **Shift+3** Pad | Drag from corner to corner: flat ground at the height of its middle. Shift+wheel raises or lowers it. |
 | **Shift+4** Road | Click along the route. Double-click, right-click or Enter finishes, Backspace takes a point back, Shift+wheel changes the width. |
+| **Shift+5** River | The same. The bed only ever goes down, from whichever end is higher. Ctrl+Shift+wheel changes the depth. |
+| **Shift+6** Ridge | The same, for a mountain chain or a dam. Ctrl+Shift+wheel changes the height. |
 | **Esc** | Drops the shape in progress, then leaves the tool. |
 | Click on the ground | Selects the area or path that shapes it most there. |
 | Handles | Size and height of an area (Shift keeps the proportions), width of a path. |
 
 Bend a path with Godot's own path tools: a `TerrainPath` is a `Path3D`.
+
+The tools are recipes, not kinds of nodes: each makes an area or a path with the effects above in it, to
+change as you like. A new shape goes where it makes sense in the tree: landforms first, then pads, then
+roads and rivers. A river is the bed only; the water is up to you.
 
 ## How it works
 

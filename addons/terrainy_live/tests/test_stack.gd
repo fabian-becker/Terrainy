@@ -213,6 +213,34 @@ func test_a_road_follows_the_ground() -> void:
 	t.near("the ends stay on the ground", h(g, -60, 0), 0.0, 0.05)
 	t.near("beside the road nothing changed", h(g, 0, 6), 30.0 * smoothstep(0.0, 1.0, 1.0 - 6.0 / 40.0), 0.01)
 
+func test_water_only_runs_down() -> void:
+	var g := terrain(256)
+	var slope := area(g, Vector3(-128, 0, 0), Vector2(512, 2000), 0.0)
+	effect(slope, TerrainRaise, {"height": 40.0, "form": TerrainRaise.Form.CONE})
+	var hump := area(g, Vector3(20, 0, 0), Vector2(60, 60), 0.0, TerrainArea.Shape.ELLIPSE)
+	effect(hump, TerrainRaise, {"height": 25.0})
+	var dip := area(g, Vector3(-60, 0, 0), Vector2(30, 30), 0.0, TerrainArea.Shape.ELLIPSE)
+	effect(dip, TerrainRaise, {"height": -6.0})
+	var river := path(g, [Vector3(-110, 0, 0), Vector3(110, 0, 0)], 10.0, 0.5)
+	var level: TerrainLevel = effect(river, TerrainLevel, {"even_out": 10.0, "offset": -2.0})
+	var climbs := func() -> float:
+		var most := 0.0
+		for x in range(-109, 109):
+			most = maxf(most, h(g, x + 1, 0) - h(g, x, 0))
+		return most
+	await settle(g)
+	t.check("a road goes over the hump", climbs.call() > 0.3, climbs.call())
+	level.downhill = true
+	await settle(g)
+	t.check("water never climbs", climbs.call() < 0.001, climbs.call())
+	t.check("it cuts through the hump", h(g, 20, 0) < h(g, 20, 12) - 10.0, [h(g, 20, 0), h(g, 20, 12)])
+	var bed := h(g, 20, 0)
+	river.curve.clear_points()
+	river.curve.add_point(Vector3(110, 0, 0))
+	river.curve.add_point(Vector3(-110, 0, 0))
+	await settle(g)
+	t.near("drawn from the other end it is the same river", h(g, 20, 0), bed, 0.01)
+
 func test_a_path_can_use_its_own_heights() -> void:
 	var g := terrain()
 	flat(g, 10.0)
