@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 2027-01-01
+
+### Fixed
+
+- **Alt+1 and Alt+3 no longer turn the view.** With *Emulate Numpad* on in the editor settings they added their
+  effect, and Godot also switched to the rear or the left view.
+
 ## [1.0.0] - 2027-01-01
 
 Terrainy 1.0: a new node model that replaces the whole addon. Scenes made with 0.x or 2.0-dev do not open in it.
@@ -292,7 +299,8 @@ To update a project, delete `addons/terrainy` first, so that no script of the ol
 - Water shader render mode compatibility
 - Terrain node functionality edge cases
 
-[Unreleased]: https://github.com/fabian-becker/Terrainy/compare/1.0.0...HEAD
+[Unreleased]: https://github.com/fabian-becker/Terrainy/compare/1.0.1...HEAD
+[1.0.1]: https://github.com/fabian-becker/Terrainy/releases/tag/1.0.1
 [1.0.0]: https://github.com/fabian-becker/Terrainy/releases/tag/1.0.0
 [0.6.0]: https://github.com/LuckyTeapot/terrainy/releases/tag/v0.6.0
 
