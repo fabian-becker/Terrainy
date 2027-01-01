@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Roads follow the ground**: move the hill under a road and the road goes with it.
 - **Relief goes up as much as down** in every style, so Roughen nodes can be stacked and the ground as a whole
   stays where it is (asked for in #15).
+- **Alt+1 to Alt+5 add a Raise, Level, Roughen, Smooth or Surface** to the selected area, path or terrain.
 - **Up to 256 materials on one terrain.** Memory and time grow only with those in use.
 - **The style of a Roughen is picked by its picture**: a grid in the Inspector instead of a list of names.
 - Draw tools for Hill, Mountain, Pad, Road, River and Ridge (Shift+1 to Shift+6). A Hill can dig, and a river bed

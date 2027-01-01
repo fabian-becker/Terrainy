@@ -10,6 +10,7 @@ const Picking = preload("res://addons/terrainy_live/editor/picking.gd")
 const Gizmos = preload("res://addons/terrainy_live/editor/gizmos.gd")
 const StyleGrid = preload("res://addons/terrainy_live/editor/style_grid.gd")
 
+## In menu order. Alt + 1 adds the first one, and so on.
 static var _effects := {
 	"Raise": TerrainRaise,
 	"Level": TerrainLevel,
@@ -135,6 +136,7 @@ func _fill_menu() -> void:
 	popup.add_separator("Add to %s" % parent.name if parent != null else "Add to an area, a path or the terrain")
 	for i in _effects.size():
 		popup.add_icon_item(load("res://addons/terrainy_live/icons/%s.svg" % _effects.keys()[i].to_lower()), _effects.keys()[i], Item.EFFECT + i)
+		popup.set_item_accelerator(-1, KEY_MASK_ALT | (KEY_1 + i))
 		popup.set_item_disabled(-1, parent == null)
 
 func _on_menu(id: int) -> void:
@@ -144,6 +146,66 @@ func _on_menu(id: int) -> void:
 		start_drawing((id - Item.DRAW) as DrawTool.Kind)
 	else:
 		create_terrain()
+
+## Every key comes through here, so that it works wherever in the 3D editor the focus is: an area is as
+## often selected in the scene tree as in the viewport. Shift + number draws, Alt + number adds an
+## effect. Godot itself uses Alt with letters and the number pad only.
+func _shortcut_input(event: InputEvent) -> void:
+	if event is InputEventKey and _menu.is_visible_in_tree() and (_tool_key(event) or _draw_key(event) or _effect_key(event)):
+		get_viewport().set_input_as_handled()
+		update_overlays()
+
+## Which number key goes down together with exactly [param modifier]; 0 for none. The physical key: on
+## many layouts Shift + 1 is not a digit.
+static func _number(event: InputEventKey, modifier: int) -> Key:
+	if not event.pressed or event.echo or event.get_modifiers_mask() != modifier:
+		return KEY_NONE
+	var key: Key = event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
+	return key if key >= KEY_0 and key <= KEY_9 else KEY_NONE
+
+func _tool_key(event: InputEventKey) -> bool:
+	if _tool == null or not is_instance_valid(_tool.terrain) or not event.pressed or event.echo:
+		return false
+	match event.keycode:
+		KEY_ESCAPE:
+			if _tool.points.is_empty():
+				stop_drawing()
+			else:
+				_tool.cancel()
+		KEY_ENTER, KEY_KP_ENTER:
+			if _tool.is_route() and _tool.can_finish():
+				_finish()
+		KEY_BACKSPACE:
+			if _tool.is_route():
+				_tool.drop_point()
+				_tool.refresh()
+		_:
+			return false
+	return true
+
+func _draw_key(event: InputEventKey) -> bool:
+	var key := _number(event, KEY_MASK_SHIFT)
+	for kind: DrawTool.Kind in DrawTool.TOOLS:
+		if DrawTool.TOOLS[kind]["key"] == key and current_terrain() != null:
+			if _tool != null and _tool.kind == kind:
+				stop_drawing()
+			else:
+				start_drawing(kind)
+			return true
+	return false
+
+func _effect_key(event: InputEventKey) -> bool:
+	var i := _number(event, KEY_MASK_ALT) - KEY_1
+	if i < 0 or i >= _effects.size() or current_terrain() == null:
+		return false
+	# In the middle of a shape, or while flying, where Alt slows the camera down.
+	if _tool != null and not _tool.points.is_empty() or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+		return false
+	if _effect_parent() == null:
+		EditorInterface.get_editor_toaster().push_toast("Select one area, path or terrain to add a %s to." % _effects.keys()[i])
+	else:
+		add_effect(_effects.keys()[i])
+	return true
 
 func create_terrain() -> void:
 	var root := EditorInterface.get_edited_scene_root()
@@ -207,18 +269,11 @@ func _finish() -> void:
 		place(node, terrain, Placement.index_for(node, terrain))
 
 func _forward_3d_gui_input(camera: Camera3D, event: InputEvent) -> int:
-	if event is InputEventKey and event.pressed and not event.echo and event.shift_pressed and not event.ctrl_pressed and not event.alt_pressed:
-		# The physical key: on many layouts Shift + 1 is not a digit.
-		var key: Key = event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
-		for kind: DrawTool.Kind in DrawTool.TOOLS:
-			if DrawTool.TOOLS[kind]["key"] == key and current_terrain() != null:
-				if _tool != null and _tool.kind == kind:
-					stop_drawing()
-				else:
-					start_drawing(kind)
-				return AFTER_GUI_INPUT_STOP
 	if _tool != null and not is_instance_valid(_tool.terrain):
 		_tool = null
+	if event is InputEventKey:
+		# The viewport leaves the tool's keys alone; they arrive in _shortcut_input().
+		return AFTER_GUI_INPUT_STOP if _tool != null and event.keycode in [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_BACKSPACE] else AFTER_GUI_INPUT_PASS
 	if _tool != null:
 		_camera = camera
 		var used := _draw_input(camera, event)
@@ -229,26 +284,6 @@ func _forward_3d_gui_input(camera: Camera3D, event: InputEvent) -> int:
 
 ## True when the event belongs to the tool. Navigation always goes through to the editor.
 func _draw_input(camera: Camera3D, event: InputEvent) -> bool:
-	if event is InputEventKey:
-		if not event.pressed or event.echo:
-			return false
-		match event.keycode:
-			KEY_ESCAPE:
-				if _tool.points.is_empty():
-					stop_drawing()
-				else:
-					_tool.cancel()
-				return true
-			KEY_ENTER, KEY_KP_ENTER:
-				if _tool.is_route() and _tool.can_finish():
-					_finish()
-				return true
-			KEY_BACKSPACE:
-				if _tool.is_route():
-					_tool.drop_point()
-					_tool.refresh()
-				return true
-		return false
 	if event is InputEventMouseMotion:
 		_tool.aim(camera, event.position)
 		_tool.refresh()
