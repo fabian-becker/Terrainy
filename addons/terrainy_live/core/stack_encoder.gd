@@ -224,7 +224,7 @@ func _lut(curve: Curve) -> int:
 
 func _noise(style: TerrainRoughen.Style, feature_size: float, detail: int, warp: float, stretch: float, seed_value: int) -> int:
 	var kind: Array = TerrainRoughen.STYLES[style]
-	_put(out.noises, [kind[0], kind[1], detail, int(hash([_noise_seed, seed_value]) & 0x7fffffff), 1.0 / maxf(feature_size, 0.01), warp, stretch, kind[2]])
+	_put(out.noises, [kind[0], kind[1], detail, int(hash([_noise_seed, seed_value]) & 0x7fffffff), 1.0 / maxf(feature_size, 0.01), warp, stretch, kind[2], kind[3]])
 	out.noise_count += 1
 	return out.noise_count - 1
 

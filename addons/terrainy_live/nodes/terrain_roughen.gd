@@ -3,18 +3,20 @@
 class_name TerrainRoughen
 extends TerrainEffect
 
-## Adds relief to the ground. In an area the pattern belongs to the area: it moves and turns with it.
+## Adds relief to the ground: as much up as down, so several can be stacked and the ground as a whole
+## stays where it is. In an area the pattern belongs to the area: it moves and turns with it.
 
 enum Style { ROLLING, RIDGED, BANDED, LUMPY, CRACKED, PLATEAUS }
 
-## Style -> noise type, fractal type, cellular return type, as FastNoiseLite's GLSL port numbers them.
+## Style -> noise type, fractal type, cellular return type, as FastNoiseLite's GLSL port numbers them,
+## and the average of that pattern. It is the same for every size, detail and seed.
 const STYLES := {
-	Style.ROLLING: [1, 1, 1],
-	Style.RIDGED: [1, 2, 1],
-	Style.BANDED: [1, 3, 1],
-	Style.LUMPY: [4, 1, 1],
-	Style.CRACKED: [2, 1, 1],
-	Style.PLATEAUS: [2, 0, 0],
+	Style.ROLLING: [1, 1, 1, 0.0],
+	Style.RIDGED: [1, 2, 1, 0.294],
+	Style.BANDED: [1, 3, 1, 0.109],
+	Style.LUMPY: [4, 1, 1, 0.0],
+	Style.CRACKED: [2, 1, 1, -0.563],
+	Style.PLATEAUS: [2, 0, 0, 0.0],
 }
 
 @export var style := Style.ROLLING:
@@ -22,7 +24,7 @@ const STYLES := {
 		style = value
 		changed()
 
-## How far the ground moves up and down.
+## How far the ground moves up and down from where it is.
 @export_range(0.0, 60.0, 0.1, "or_greater", "suffix:m") var amount := 4.0:
 	set(value):
 		amount = value

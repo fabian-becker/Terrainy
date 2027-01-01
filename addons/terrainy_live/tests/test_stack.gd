@@ -124,19 +124,26 @@ func test_relief_moves_with_its_area() -> void:
 	for i in 9:
 		t.near("same relief %d" % i, h(g, i * 4, 3), before[i])
 
-func test_every_style_gives_relief() -> void:
-	var g := terrain()
-	var r: TerrainRoughen = effect(g, TerrainRoughen, {"amount": 5.0, "feature_size": 20.0})
+func test_every_style_gives_relief_and_keeps_the_height() -> void:
+	var g := terrain(1024, 2.0)
+	flat(g, 30.0)
+	var r: TerrainRoughen = effect(g, TerrainRoughen, {"amount": 5.0})
 	for style: String in TerrainRoughen.Style:
 		r.style = TerrainRoughen.Style[style]
-		await settle(g)
-		var low := INF
-		var high := -INF
-		for i in 400:
-			var v := h(g, -60 + (i % 20) * 6, -60 + (i / 20) * 6)
-			low = minf(low, v)
-			high = maxf(high, v)
-		t.check(style, high - low > 2.0 and high - low < 11.0 and high < 5.6 and low > -5.6, [low, high])
+		for values in [[20.0, 4, 1], [30.0, 1, 77]]:
+			r.feature_size = values[0]
+			r.detail = values[1]
+			r.noise_seed = values[2]
+			await settle(g)
+			var low := INF
+			var high := -INF
+			var sum := 0.0
+			for v in g._heights.values:
+				low = minf(low, v)
+				high = maxf(high, v)
+				sum += v
+			t.check("%s: relief" % style, high - low > 2.0 and high < 37.0 and low > 23.0, [low, high])
+			t.near("%s: no higher and no lower as a whole" % style, sum / g._heights.values.size(), 30.0, 0.15)
 
 func test_relief_can_grow_toward_the_middle() -> void:
 	var g := terrain()

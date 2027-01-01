@@ -9,7 +9,7 @@ a node; move it, and everything after it in the tree follows.
 |---|---|
 | `Terrain`: everywhere | `TerrainRaise`: lift the ground or dig into it |
 | `TerrainArea`: an ellipse or a rectangle | `TerrainLevel`: bring it to one height, or along a route |
-| `TerrainPath`: a strip along a route | `TerrainRoughen`: add relief |
+| `TerrainPath`: a strip along a route | `TerrainRoughen`: add relief, as much up as down |
 | | `TerrainSmooth`: soften what is there so far |
 | | `TerrainSurface`: cover it with a `TerrainMaterial` |
 

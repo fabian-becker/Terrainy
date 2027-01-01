@@ -28,6 +28,7 @@ struct Op {
 struct Noise {
 	int type; int fractal; int octaves; int seed;
 	float frequency; float warp; float stretch; int cellular;
+	float middle;         // the pattern's own average, taken off so that relief goes up as much as down
 };
 
 layout(set = 0, binding = 0, std430) buffer Heights { float h[]; };
@@ -155,7 +156,7 @@ float noise_at(int id, vec2 p) {
 		bend.domain_warp_amp = s.warp / s.frequency;
 		fnlDomainWarp2D(bend, p.x, p.y);
 	}
-	return fnlGetNoise2D(st, p.x, p.y);
+	return fnlGetNoise2D(st, p.x, p.y) - s.middle;
 }
 
 // 1 inside [from, to], fading to 0 over `soft` outside of it.
