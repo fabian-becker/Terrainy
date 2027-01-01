@@ -190,7 +190,7 @@ func _shortcut_input(event: InputEvent) -> void:
 ## Which number key goes down together with exactly [param modifier]; 0 for none. The physical key: on
 ## many layouts Shift + 1 is not a digit.
 static func _number(event: InputEventKey, modifier: int) -> Key:
-	if not event.pressed or event.echo or event.get_modifiers_mask() != modifier:
+	if not event.pressed or event.get_modifiers_mask() != modifier:
 		return KEY_NONE
 	var key: Key = event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
 	return key if key >= KEY_0 and key <= KEY_9 else KEY_NONE
@@ -222,6 +222,8 @@ func _tool_key(event: InputEventKey) -> bool:
 	return true
 
 func _draw_key(event: InputEventKey) -> bool:
+	if event.echo:
+		return false
 	var key := _number(event, KEY_MASK_SHIFT)
 	for kind: DrawTool.Kind in DrawTool.TOOLS:
 		if DrawTool.TOOLS[kind]["key"] == key and current_terrain() != null:
@@ -232,13 +234,22 @@ func _draw_key(event: InputEventKey) -> bool:
 			return true
 	return false
 
-func _effect_key(event: InputEventKey) -> bool:
+## Which effect the key adds; -1 when it is not ours. A key held down stays ours.
+func _effect_of(event: InputEventKey) -> int:
 	var i := _number(event, KEY_MASK_ALT) - KEY_1
 	if i < 0 or i >= _effects.size() or current_terrain() == null:
-		return false
+		return -1
 	# In the middle of a shape, or while flying, where Alt slows the camera down.
 	if _tool != null and not _tool.points.is_empty() or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+		return -1
+	return i
+
+func _effect_key(event: InputEventKey) -> bool:
+	var i := _effect_of(event)
+	if i < 0:
 		return false
+	if event.echo:
+		return true
 	if _effect_parent() == null:
 		EditorInterface.get_editor_toaster().push_toast("Select one area, path or terrain to add a %s to." % _effects.keys()[i])
 	else:
@@ -311,8 +322,10 @@ func _forward_3d_gui_input(camera: Camera3D, event: InputEvent) -> int:
 	if _tool != null and not is_instance_valid(_tool.terrain):
 		_tool = null
 	if event is InputEventKey:
-		# The viewport leaves the tool's keys alone; they arrive in _shortcut_input().
+		# The viewport leaves our keys alone; they arrive in _shortcut_input(). With Emulate Numpad on it
+		# would take Alt + 1 and Alt + 3 for the rear and the left view.
 		var ours: bool = event.keycode in [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_BACKSPACE] if _tool != null else _slide != null and event.keycode == KEY_ESCAPE
+		ours = ours or _effect_of(event) >= 0
 		return AFTER_GUI_INPUT_STOP if ours else AFTER_GUI_INPUT_PASS
 	if _tool != null:
 		_camera = camera
