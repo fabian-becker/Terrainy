@@ -2,7 +2,7 @@
 .godot/
 /android/
 .vscode/settings.json
-/dist/terrainy.zip
+/dist/
 graphify-out/
 # Measurement corpus lives outside the repo (junctioned in, see D:/Repos/Terrainy-benchmarks)
 benchmarks/

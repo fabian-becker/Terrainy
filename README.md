@@ -6,14 +6,16 @@ GPU on every edit, so what you drag is what you see.
 
 ![Juniper Pass: a mountain trail above a river gorge on a small island](docs/juniper_pass.png)
 
-> This is **Terrainy 1.0** (1.0.0-dev). It is a new node model: scenes made with 0.x or 2.0-dev do not open in it.
+> **Coming from 0.7 or earlier?** Terrainy 1.0 is a new node model, and scenes made with older versions do not open in it.
+> Stay on [0.7.0](https://github.com/fabian-becker/Terrainy/releases/tag/0.7.0) for those, or delete `addons/terrainy`
+> before you install 1.0 and build the terrain again.
 > See [what is not there yet](#not-there-yet).
 
 ## Installation
 
-1. From a checkout, run `python tools/package_plugin.py` and extract `dist/terrainy.zip` into your Godot
-   project. It holds the plugin without the demo and the tests. To install by hand, copy `addons/terrainy`
-   and leave out its `demo/` and `tests/` folders.
+1. Download `terrainy_1.0.0.zip` from the [releases](https://github.com/fabian-becker/Terrainy/releases) and extract
+   it into your Godot project. It holds the plugin without the demo and the tests. From a checkout,
+   `python tools/package_plugin.py` builds the same file as `dist/terrainy.zip`.
 2. Enable **Terrainy** in *Project Settings → Plugins*.
 
 It is developed and tested with Godot 4.8. Editing a terrain needs the Forward+ or Mobile renderer; games run

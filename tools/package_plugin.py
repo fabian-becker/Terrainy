@@ -19,7 +19,6 @@ def main() -> None:
     output = ROOT / "dist" / "terrainy.zip"
     output.parent.mkdir(exist_ok=True)
     with ZipFile(output, "w", compression=ZIP_DEFLATED) as archive:
-        archive.write(ROOT / "LICENSE", f"{ADDON}/LICENSE")
         for name in files:
             if name:
                 archive.write(ROOT / name, name)

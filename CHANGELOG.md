@@ -7,7 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2027-01-01
+
 Terrainy 1.0: a new node model that replaces the whole addon. Scenes made with 0.x or 2.0-dev do not open in it.
+To update a project, delete `addons/terrainy` first, so that no script of the old version stays behind.
 
 ### Added
 
@@ -289,7 +292,8 @@ Terrainy 1.0: a new node model that replaces the whole addon. Scenes made with 0
 - Water shader render mode compatibility
 - Terrain node functionality edge cases
 
-[Unreleased]: https://github.com/LuckyTeapot/terrainy/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/fabian-becker/Terrainy/compare/1.0.0...HEAD
+[1.0.0]: https://github.com/fabian-becker/Terrainy/releases/tag/1.0.0
 [0.6.0]: https://github.com/LuckyTeapot/terrainy/releases/tag/v0.6.0
 
 ## [0.5.1] - 2026-02-12
